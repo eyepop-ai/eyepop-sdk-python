@@ -1,7 +1,10 @@
 """Relayed ad-hoc pipelines (eyepop-instance ADR-0034, spec 026): an on-premise instance runs the pop in the cloud."""
+import asyncio
 import io
 import json
+from types import MethodType
 
+import aiohttp
 import pytest
 from aioresponses import CallbackResult, aioresponses
 
@@ -198,3 +201,90 @@ async def test_an_upload_on_a_relayed_endpoint_sends_version_4():
     source = WorkerSource(uploads=[_UploadSource(lambda: io.BytesIO(b"x"), "video/mp4")])
     endpoint.backend.accept(source)
     assert source.version == PredictionVersion.V4
+
+
+# Replacing a relayed pipeline's pop
+
+
+def stubbed_backend() -> tuple[WorkerEndpoint, SessionBackend, list, list]:
+    """A relayed endpoint whose pipeline creates and deletes are recorded instead of sent."""
+    endpoint = relayed()
+    backend = endpoint.backend
+    assert isinstance(backend, SessionBackend)
+    backend.worker_config = {"session_endpoint": LOCAL, "pipeline_id": "", "endpoints": []}
+    endpoint.client_session = object()  # type: ignore[assignment]
+    created: list[tuple[str, Pop | None]] = []
+    deleted: list[str] = []
+
+    async def create(self):
+        await asyncio.sleep(0.01)
+        pipeline_id = f"relayed-{len(created) + 1}"
+        created.append((pipeline_id, self.endpoint.pop))
+        self.worker_config["pipeline_id"] = pipeline_id
+        self._owns_pipeline_id = True
+        return {"id": pipeline_id}
+
+    async def delete(self, base_url, pipeline_id, timeout=None):
+        deleted.append(pipeline_id)
+
+    backend._create_pipeline = MethodType(create, backend)  # type: ignore[method-assign]
+    backend._delete_pipeline = MethodType(delete, backend)  # type: ignore[method-assign]
+    return endpoint, backend, created, deleted
+
+
+async def test_set_pop_waits_for_a_create_in_flight_and_replaces_its_pipeline():
+    endpoint, backend, created, deleted = stubbed_backend()
+    in_flight = asyncio.create_task(backend._ensure_pipeline_started())
+    await asyncio.sleep(0)  # the create for the first pop holds the lock
+    await backend.set_pop(VEHICLE)
+    await in_flight
+    assert created == [("relayed-1", PERSON), ("relayed-2", VEHICLE)]
+    assert deleted == ["relayed-1"]
+    assert backend.worker_config is not None and backend.worker_config["pipeline_id"] == "relayed-2"
+    assert endpoint.pop == VEHICLE
+
+
+async def test_a_stop_that_fails_keeps_the_old_pipeline_and_its_pop():
+    endpoint, backend, created, _ = stubbed_backend()
+    await backend._ensure_pipeline_started()
+
+    async def refuse(self, base_url, pipeline_id, timeout=None):
+        raise aiohttp.ClientResponseError(None, (), status=500)  # type: ignore[arg-type]
+
+    backend._delete_pipeline = MethodType(refuse, backend)  # type: ignore[method-assign]
+    with pytest.raises(aiohttp.ClientResponseError):
+        await backend.set_pop(VEHICLE)
+    assert endpoint.pop == PERSON
+    assert backend.worker_config is not None and backend.worker_config["pipeline_id"] == "relayed-1"
+    assert backend._owns_pipeline_id
+    assert created == [("relayed-1", PERSON)]
+
+
+async def test_a_stop_that_is_cancelled_keeps_the_old_pipeline_and_its_pop():
+    endpoint, backend, _, _ = stubbed_backend()
+    await backend._ensure_pipeline_started()
+
+    async def hang(self, base_url, pipeline_id, timeout=None):
+        await asyncio.Event().wait()
+
+    backend._delete_pipeline = MethodType(hang, backend)  # type: ignore[method-assign]
+    replacing = asyncio.create_task(backend.set_pop(VEHICLE))
+    await asyncio.sleep(0.01)
+    replacing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await replacing
+    assert endpoint.pop == PERSON
+    assert backend.worker_config is not None and backend.worker_config["pipeline_id"] == "relayed-1"
+
+
+async def test_a_pipeline_already_gone_is_replaced():
+    endpoint, backend, created, _ = stubbed_backend()
+    await backend._ensure_pipeline_started()
+
+    async def gone(self, base_url, pipeline_id, timeout=None):
+        raise aiohttp.ClientResponseError(None, (), status=404)  # type: ignore[arg-type]
+
+    backend._delete_pipeline = MethodType(gone, backend)  # type: ignore[method-assign]
+    await backend.set_pop(VEHICLE)
+    assert created[-1] == ("relayed-2", VEHICLE)
+    assert endpoint.pop == VEHICLE

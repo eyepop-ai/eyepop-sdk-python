@@ -276,25 +276,39 @@ class SessionBackend(WorkerBackend):
     async def _set_pop_on_relayed(self, pop: Pop):
         """Stop the endpoint's relayed pipeline and start another with the new pop.
 
-        A relayed pipeline's pop does not change: the instance refuses PATCH pop on it.
+        A relayed pipeline's pop does not change: the instance refuses PATCH pop on it. The replacement
+        holds the create lock, so a create in flight for the old pop finishes first and its pipeline is
+        the one stopped. The endpoint's pop changes only once the old pipeline is stopped: a stop that
+        fails, or is cancelled, raises and leaves the old pipeline and its pop as they were, so
+        `disconnect()` still stops it. A create that fails puts the old pop back; the next job then
+        starts a pipeline of it.
         """
-        self.endpoint.pop = pop
         if self.client_session is None:
+            self.endpoint.pop = pop
             return {"pop": pop.model_dump()}
         if self.worker_config is None:
             await self.connect()
-        assert self.worker_config is not None
-        if self._owns_pipeline_id and self.worker_config.get("pipeline_id"):
+        async with self._pipeline_create_lock:
+            worker_config = self.worker_config
+            assert worker_config is not None
+            old_pipeline_id = worker_config.get("pipeline_id") if self._owns_pipeline_id else None
+            if old_pipeline_id:
+                try:
+                    await self._delete_pipeline(await self.dev_mode_base_url(), old_pipeline_id)
+                except aiohttp.ClientResponseError as e:
+                    if e.status != 404:  # a 404 is a pipeline already gone
+                        raise
+                worker_config["pipeline_id"] = ""
+                self._owns_pipeline_id = False
+                if self.compute_ctx:
+                    self.compute_ctx.pipeline_id = ""
+                    self.compute_ctx.pipeline_owned = False
+            previous, self.endpoint.pop = self.endpoint.pop, pop
             try:
-                await self._delete_pipeline(await self.dev_mode_base_url(), self.worker_config["pipeline_id"])
-            except Exception as e:
-                log.warning("could not stop the relayed pipeline of the previous pop: %s", e)
-        self.worker_config["pipeline_id"] = ""
-        self._owns_pipeline_id = False
-        if self.compute_ctx:
-            self.compute_ctx.pipeline_id = ""
-            self.compute_ctx.pipeline_owned = False
-        return await self._ensure_pipeline_started()
+                return await self._create_pipeline()
+            except BaseException:
+                self.endpoint.pop = previous
+                raise
 
     async def _delete_pipeline(self, base_url: str, pipeline_id: str,
                                timeout: aiohttp.ClientTimeout | None = None) -> None:
