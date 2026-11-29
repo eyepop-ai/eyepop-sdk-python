@@ -74,6 +74,12 @@ class PredictedMotion(BaseModel):
 class Prediction(BaseModel):
     """Represents a prediction for an asset or a chunk of an asset."""
 
+    backlog: bool | None = Field(
+        default=None,
+        description="Set on a prediction of a relay's caught-up backlog: media an on-premise instance held back "
+        "while it could not reach the cloud, uploaded once it could. It comes first in the prediction, in its "
+        "outputs' events too, so a receiver tells caught-up frames from live ones. Absent on a live prediction.",
+    )
     source_width: float = Field(
         description="The width of the source coordinate system for all prediction coordinates."
     )

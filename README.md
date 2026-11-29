@@ -210,6 +210,90 @@ A job also keeps the pipeline's `warning` events on `job.warnings`, in both mode
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
 (`media_cache_gop_too_long`), which `media_cache_reencode=True` avoids.
 
+### Source outputs: webhooks beside the results
+
+Every upload and load method takes `outputs`, a list of places the source's results go besides your
+own call, for as long as the source lives, and `events`, the prediction events your own call gets
+back. Both need a server with source outputs (eyepop-instance spec 027, eyepop-worker 4.26.2 or
+later).
+
+```python
+from eyepop.worker.outputs import Output, OutputBatch, OutputEvent, OutputRetry, WebhookTarget
+
+crm = Output(
+    name="crm",
+    type="webhook",
+    webhook=WebhookTarget(url="https://hooks.example.com/eyepop", headers={"Authorization": "Bearer ..."}),
+    events=[OutputEvent.PREDICTION_SELECTED, OutputEvent.STREAM_STATUS_CHANGED],
+    batch=OutputBatch(maxEvents=20, maxDelay="2s"),      # optional: JSON arrays of up to 20 events
+    retry=OutputRetry(giveUpAfter="30m"),                # optional: retry for up to 30 minutes
+)
+job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[crm],
+                         events=[OutputEvent.PREDICTION_TRACKED, OutputEvent.PREDICTION_SELECTED])
+```
+
+An output is also taken as a dict of the same camelCase members (`{"name": "crm", "type": "webhook",
+"webhook": {"url": ...}}`). Its events:
+
+| Event | Sent for |
+|---|---|
+| `prediction.made` | every live prediction, every frame |
+| `prediction.tracked` | a live prediction that starts or ends a track, sent whole |
+| `prediction.selected` | a selected prediction (`"selected": true`, about a past frame) |
+| `stream.status_changed` | the source's start (`running`) and end (`completed`, `error`, `stopped`, `preempted`) |
+
+An output without `events` gets `prediction.made` and `stream.status_changed`. `prediction.made`
+already holds every tracked prediction, so naming it with `prediction.tracked` raises a
+`ValidationError`. `events` on the method takes the three prediction events and filters only the
+predictions `predict()` returns, never the status; without it every prediction comes back. A group or an
+image upload never starts a track, so its `events` must take `prediction.made`. Delivery is at least once
+and in order per output: a 5xx, 408, 429, timeout or connection error is retried with backoff from 1 s
+to 60 s for 10 minutes (`retry.giveUpAfter`, at most 1 h), and each output queues up to 1,000 events
+(`queue`), dropping the oldest. Each event's `event_id`, also the webhook's `X-EyePop-Event-ID`, is the
+same on every retry and in every output, so a receiver de-duplicates by it.
+
+| Where | Outputs it takes |
+|---|---|
+| Pipeline mode | `type="webhook"` only, and only the four events above, on every upload and load method. |
+| A worker session on an instance | `webhook`, `mqtt` (`MqttTarget`), `nats` (`NatsTarget`), and `stdout` where the instance turns on `outputs-allow-stdout`, on `load_from`, `load_from_group` and `load_asset`. An instance's upload route has no source definition, so `upload*` with `outputs` or `events` raises `ValueError`. |
+| A relayed pipeline (`relay=True`) | As pipeline mode: the cloud delivers them. |
+
+The SDK raises `ValueError` (a pydantic `ValidationError` for a model) for what the server refuses:
+a webhook url that is not http or https with a host, a duration that is not a Go duration (`"500ms"`,
+`"2s"`, `"1m"`), `batch.maxEvents` outside 1 to 1000, `batch.maxDelay` above 60 s, `retry.giveUpAfter`
+above 1 h, two outputs with one name, and, where the cloud delivers, any other type or event. The server
+also refuses a webhook whose host is not public, unless it turns on `outputs-allow-private-targets`.
+While a source runs in pipeline mode, the socket's `output_failing` and `output_dropped` warnings land
+on `job.warnings`.
+
+### Relayed pipelines: an on-premise instance runs the pop in the cloud
+
+In local mode (`is_local_mode=True`, an on-premise instance), `relay=True` starts the endpoint's
+pipeline as a relayed pipeline (`POST /pipelines` with `"relay": true`): the instance sends its sources to
+the cloud's pipeline API, which runs the pop, and the predictions come back through the instance as
+those of a local pipeline. The pop needs no model on the instance, and the cloud bills the account of the
+instance's compute-API login.
+
+```python
+with EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop) as endpoint:
+    job = endpoint.load_from("rtsp://camera.example.com/stream1")
+    while (result := job.predict()) is not None:
+        if result.get("backlog"):
+            ...  # held back while the instance could not reach the cloud, sent once it could
+```
+
+- It needs an instance with a compute-API login and `pipeline-api-url`, **and an instance without a
+  fixed pop**: an instance that boots with a pipeline (single-pipeline mode) refuses a relayed create with
+  `400`. It needs a pop, `pop=` or `set_pop()`; a job without one raises `ValueError`.
+- `set_pop()` stops the endpoint's relayed pipeline and starts another: a relayed pipeline's pop does
+  not change in place.
+- Predictions are version 4. A source that asks for another version raises `ValueError`.
+- `media_cache_seconds` raises `ValueError`: a relayed pipeline records nothing to the media cache.
+- `relay=True` against a cloud endpoint, or in pipeline mode, raises `ValueError` at construction.
+- A live source's backlog, the media the instance held back while it could not reach the cloud, comes
+  back once it is caught up with `"backlog": true` as each prediction's first member
+  (`Prediction.backlog` in `eyepop.data.types.prediction`); a live prediction has none.
+
 ## Pipeline mode
 
 A worker endpoint runs its jobs on the pipeline API by default, not on a worker session. Pass
@@ -281,6 +365,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `load_from`, `load_from_group`, `load_asset` | Supported. An `rtsp://` or `rtmp://` url is live. |
 | `params`, `roi`, `camera`, `fps` | Supported. |
 | `target_resolution` | Sent with `setSource` as `targetResolution`. Needs a worker with eyepop-pipeline target resolution (AIW-190); an older one ignores it. |
+| `outputs`, `events` | Sent with `setSource` (the combined upload's header too). Webhook outputs only, and only `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed`: anything else raises `ValueError` at submission. Needs eyepop-worker 4.26.2 or later. |
 | `motion_detect` | Sent with `setSource` (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`). Needs a pipeline API on eyepop-worker 4.15.0 or later. A group takes none: `ValueError` at submission. |
 | `video_mode` | Sent with a single upload (`upload`, `upload_stream`); unset, a video upload that is not live is buffered. Needs eyepop-worker 4.15.0 or later. Not sent for any other source; a warning names it once per endpoint. |
 | `media_cache_seconds`, `media_cache_reencode` | Sent with `setSource`; a source that records gets its `media_id` from its `start`. A group takes neither: `ValueError` at submission. |

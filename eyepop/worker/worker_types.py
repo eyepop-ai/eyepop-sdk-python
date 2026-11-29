@@ -15,6 +15,9 @@ class PredictionVersion(enum.IntEnum):
     # reports each selection on a prediction of its own, `selected` set and
     # timed by the past frame it selected. Nothing else differs from V2.
     V3 = 3
+    # V4 adds milli_compute_units, and on a caught-up relay backlog `backlog`. It is
+    # the only version a relayed pipeline (`relay=True`) answers in.
+    V4 = 4
 
 
 DEFAULT_PREDICTION_VERSION = PredictionVersion.V3

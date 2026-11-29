@@ -9,13 +9,13 @@ from eyepop.endpoint import Endpoint
 from eyepop.settings import account_uuid_from_env
 from eyepop.worker.camera import Camera
 from eyepop.worker.media import ClipMode, MediaClip, open_clip, read_frame, read_range
+from eyepop.worker.outputs import Output, to_events, to_outputs
 from eyepop.worker.pipeline_backend import MAX_OPEN_SOURCES, PipelineBackend
 from eyepop.worker.session_backend import SessionBackend
 from eyepop.worker.worker_backend import WorkerBackend
 from eyepop.worker.worker_client_session import WorkerClientSession
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _file_upload, _stream_upload
 from eyepop.worker.worker_types import (
-    DEFAULT_PREDICTION_VERSION,
     ComponentParams,
     MotionDetectConfig,
     Pop,
@@ -47,6 +47,20 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     Its jobs run on a backend: a worker session by default, or with
     `is_pipeline_mode` the pipeline API's socket. The methods are the same
     either way; a backend that cannot honour an option says so.
+
+    Every upload and load method takes, keyword-only, `outputs`, where the
+    source's results go besides the caller (`eyepop.worker.outputs.Output`
+    models, or dicts of their camelCase members), and `events`, the
+    prediction events (`prediction.made`, `prediction.tracked`,
+    `prediction.selected`) the caller's own `predict()` gets; without it,
+    every prediction. Pipeline mode delivers webhook outputs only. A worker
+    session on an instance takes both on url and asset sources only: its
+    upload route has no source definition, so an upload with either raises
+    ValueError.
+
+    `relay=True` (local mode, a worker session on an on-premise instance
+    without a fixed pop) starts the endpoint's pipeline as a relayed one,
+    which runs its pop in the cloud and answers in prediction version 4.
     """
 
     def __init__(
@@ -71,7 +85,10 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             is_pipeline_mode: bool = False,
             pipeline_api_url: str | None = None,
+            relay: bool = False,
     ):
+        if relay:
+            check_relay_mode(is_local_mode=is_local_mode, is_pipeline_mode=is_pipeline_mode)
         if is_pipeline_mode:
             _refuse_session_options(
                 secret_key=secret_key,
@@ -112,6 +129,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
 
         self.is_pipeline_mode = is_pipeline_mode
         self.pipeline_api_url = pipeline_api_url
+        self.relay = relay
+        """Whether the endpoint's pipeline is relayed: an on-premise instance runs its pop in the cloud."""
         self._backend: WorkerBackend
         if is_pipeline_mode:
             self._backend = PipelineBackend(self)
@@ -166,6 +185,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             is_live: bool | None = None,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         return await self._submit(WorkerSource(
             uploads=[_file_upload(location)],
@@ -179,7 +200,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
-            version=DEFAULT_PREDICTION_VERSION,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
         ), on_ready)
 
     async def upload_stream(
@@ -198,6 +220,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         return await self._submit(WorkerSource(
             uploads=[_stream_upload(stream, mime_type)],
@@ -211,7 +235,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
-            version=DEFAULT_PREDICTION_VERSION,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
         ), on_ready)
 
     async def upload_stream_group(
@@ -226,6 +251,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         """Uploads multiple in-memory streams as a single image group (one inference unit).
 
@@ -249,7 +276,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
-            version=DEFAULT_PREDICTION_VERSION,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
         ), on_ready)
 
     async def upload_group(
@@ -263,6 +291,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         """Uploads multiple local images as a single image group (one inference unit).
 
@@ -282,7 +312,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
-            version=DEFAULT_PREDICTION_VERSION,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
         ), on_ready)
 
     async def load_from(
@@ -299,6 +330,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         """Loads a server-fetched URL as a single source.
 
@@ -318,8 +351,9 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
             rtsp_force_non_compliant_url=rtsp_force_non_compliant_url,
-            version=DEFAULT_PREDICTION_VERSION,
         ), on_ready)
 
     async def load_from_group(
@@ -333,6 +367,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         """Loads multiple server-fetched URLs as a single image group (one inference unit).
 
@@ -352,7 +388,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
-            version=DEFAULT_PREDICTION_VERSION,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
         ), on_ready)
 
     async def load_asset(
@@ -368,6 +405,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> WorkerJob:
         return await self._submit(WorkerSource(
             asset_uuid=asset_uuid,
@@ -379,7 +418,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
-            version=DEFAULT_PREDICTION_VERSION,
+            outputs=to_outputs(outputs),
+            events=to_events(events),
         ), on_ready)
 
     #
@@ -473,6 +513,16 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     async def pipeline_delete(self, url_path_and_query: str,
                               timeout: aiohttp.ClientTimeout | None = None) -> aiohttp.ClientResponse:
         return await self._backend.pipeline_delete(url_path_and_query, timeout=timeout)
+
+
+def check_relay_mode(*, is_local_mode: bool, is_pipeline_mode: bool):
+    """A relayed pipeline is one an on-premise instance starts and runs in the cloud: local mode, a worker session."""
+    if is_pipeline_mode:
+        raise ValueError("relay is for an on-premise instance (is_local_mode=True, is_pipeline_mode=False): "
+                         "the pipeline API already runs in the cloud and relays nothing")
+    if not is_local_mode:
+        raise ValueError("relay is for an on-premise instance (is_local_mode=True): a cloud endpoint runs its pop "
+                         "in the cloud already and relays nothing")
 
 
 def _refuse_session_options(**options: Any):

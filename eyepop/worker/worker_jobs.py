@@ -12,6 +12,7 @@ from eyepop.data.types.asset import Area
 from eyepop.jobs import Job, JobStateCallback
 from eyepop.worker.camera import Camera
 from eyepop.worker.media import frame_box, read_frame
+from eyepop.worker.outputs import Output
 from eyepop.worker.worker_types import (
     DEFAULT_PREDICTION_VERSION,
     ComponentParams,
@@ -88,7 +89,22 @@ class WorkerSource:
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
     rtsp_force_non_compliant_url: bool | None = None
-    version: PredictionVersion = DEFAULT_PREDICTION_VERSION
+    outputs: list[Output] | None = None
+    """Where the source's results go besides the caller (spec 027)."""
+    events: list[str] | None = None
+    """The prediction events the caller gets back; every prediction when None."""
+    version: PredictionVersion | None = None
+    """The prediction version asked for: the backend's own when None (a session's DEFAULT_PREDICTION_VERSION,
+    a relayed pipeline's V4)."""
+
+    def version_or_default(self) -> PredictionVersion:
+        return self.version if self.version is not None else DEFAULT_PREDICTION_VERSION
+
+    def still(self) -> bool:
+        """Whether the source is still images, a group or an image upload, whose predictions never start a track."""
+        if self.group:
+            return True
+        return len(self.uploads) == 1 and (self.uploads[0].mime_type or '').startswith('image/')
 
     def live(self) -> bool:
         """Whether the source runs until it is stopped rather than to an end of its own."""
