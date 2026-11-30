@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Source outputs** (AIW-194, eyepop-instance spec 027). Every upload and load method, async and sync, takes `outputs`, a list of `Output` models (or dicts of the same camelCase members) naming where the source's results go besides the caller, and `events`, the prediction events the caller itself gets back. `eyepop.worker.outputs` has `Output`, `WebhookTarget`, `MqttTarget`, `NatsTarget`, `OutputBatch`, `OutputRetry`, `OutputEvent` and `OutputFormat`. Pipeline mode sends both with `setSource` and takes webhook outputs and the events `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed` only. A worker session on an instance sends them top-level in a url or asset source's body, and also takes MQTT, NATS and stdout outputs; an upload there has no source definition, so `outputs` or `events` on it raises `ValueError`. What the server refuses raises before anything is sent: `prediction.made` with `prediction.tracked`, a webhook url that is not http(s) with a host, durations that are not Go durations or out of range, two outputs with one name, a caller event that is not a prediction event, and still images whose `events` lack `prediction.made`. Needs eyepop-worker 4.26.2 or later.
+- **Relayed pipelines** (AIW-194, eyepop-instance ADR-0034). `relay=True` on `sync_worker()`, `async_worker()`, `workerEndpoint()` and `WorkerEndpoint`, in local mode, starts the endpoint's pipeline on the on-premise instance with `POST /pipelines {"pop": ..., "relay": true}`: the instance runs the pop in the cloud and its predictions come back through the instance, in prediction version 4 (`PredictionVersion.V4`). It needs a pop and an instance without a fixed pop; `set_pop()` starts another relayed pipeline instead of changing the pop in place. `relay=True` in pipeline mode or against a cloud endpoint, a relayed source that asks for another prediction version, and `media_cache_seconds` on a relayed source raise `ValueError`.
+- **`Prediction.backlog`**: `true` on the predictions of a relay's caught-up backlog, absent otherwise.
+
 ## [4.2.0] - 2026-11-24
 
 ### Added

@@ -6,6 +6,7 @@ from eyepop.data.types.asset import Area
 from eyepop.syncify import SyncEndpoint, run_coro_thread_save
 from eyepop.worker.camera import Camera
 from eyepop.worker.media import ClipMode, MediaClip
+from eyepop.worker.outputs import Output
 from eyepop.worker.worker_jobs import WorkerJob
 from eyepop.worker.worker_types import (
     ComponentParams,
@@ -136,6 +137,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -153,6 +156,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)
@@ -175,6 +180,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             is_live: bool | None = None,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -193,6 +200,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)
@@ -209,6 +218,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -223,6 +234,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)
@@ -238,6 +251,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -251,6 +266,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)
@@ -269,6 +286,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -284,6 +303,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             rtsp_force_non_compliant_url=rtsp_force_non_compliant_url,
             on_ready=None
         ))
@@ -300,6 +321,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -313,6 +336,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)
@@ -330,6 +355,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             media_cache_reencode: bool | None = None,
             target_resolution: TargetResolution | None = None,
+            outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
+            events: Sequence[str] | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -345,6 +372,8 @@ class SyncWorkerEndpoint(SyncEndpoint):
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
             target_resolution=target_resolution,
+            outputs=outputs,
+            events=events,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)

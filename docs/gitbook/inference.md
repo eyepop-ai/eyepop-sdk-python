@@ -176,6 +176,26 @@ job = endpoint.load_from("rtsp://camera.example.com/stream1", target_resolution=
 
 A smaller frame costs less to process; a model still sees its own input size, so scale down only as far as the objects you need stay large enough.
 
+### Source outputs
+
+Every upload and load method takes `outputs`, where the source's results go besides your own call, and `events`, the prediction events your own call gets back:
+
+```python
+from eyepop.worker.outputs import Output, OutputEvent, WebhookTarget
+
+crm = Output(name="crm", type="webhook",
+             webhook=WebhookTarget(url="https://hooks.example.com/eyepop"),
+             events=[OutputEvent.PREDICTION_SELECTED, OutputEvent.STREAM_STATUS_CHANGED])
+job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[crm],
+                         events=[OutputEvent.PREDICTION_TRACKED, OutputEvent.PREDICTION_SELECTED])
+```
+
+An output without `events` gets `prediction.made` and `stream.status_changed`; `prediction.made` and `prediction.tracked` do not go together. Pipeline mode delivers webhooks only. A worker session on an instance also delivers MQTT and NATS, on url and asset sources; its uploads take no outputs. See the README's "Source outputs" for every member and rule.
+
+### Relayed pipelines
+
+In local mode, `relay=True` makes an on-premise instance run the pop in the cloud: `EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop)`. The instance needs a compute-API login, `pipeline-api-url`, and no fixed pop (an instance booted with a pipeline refuses it). Predictions are version 4, and a caught-up backlog's carry `"backlog": true`.
+
 ### Camera calibration
 
 Every upload and load method takes a `camera`, which is what lets a [depth map](../../platform/depth-and-world-coordinates/depth-maps.md) become positions in meters:

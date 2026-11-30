@@ -21,9 +21,10 @@ from eyepop.exceptions import (
 from eyepop.settings import settings
 from eyepop.worker.load_balancer import EndpointLoadBalancer
 from eyepop.worker.media import MEDIA_READ_TIMEOUT
+from eyepop.worker.outputs import check_caller_events, check_outputs
 from eyepop.worker.worker_backend import WorkerBackend
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _iter_lines, _UploadSource
-from eyepop.worker.worker_types import ComponentParams, Pop
+from eyepop.worker.worker_types import ComponentParams, Pop, PredictionVersion
 
 if TYPE_CHECKING:
     from eyepop.worker.worker_endpoint import WorkerEndpoint
@@ -43,6 +44,7 @@ class SessionBackend(WorkerBackend):
             session_name: str | None,
     ):
         self.endpoint = endpoint
+        self.relay = bool(getattr(endpoint, 'relay', False))
         compute_ctx = endpoint.compute_ctx
         if compute_ctx:
             if pipeline_image:
@@ -51,7 +53,9 @@ class SessionBackend(WorkerBackend):
                 compute_ctx.pipeline_version = pipeline_version
             if session_name:
                 compute_ctx.session_name = session_name
-            compute_ctx.pop = endpoint.pop.model_dump() if endpoint.pop is not None else None
+            # A relayed pipeline's pop is not resolved on the instance, so the session is only looked up
+            # (GET /v1/sessions): a session created with the pop would start a local pipeline of it.
+            compute_ctx.pop = endpoint.pop.model_dump() if endpoint.pop is not None and not self.relay else None
             self.is_dev_mode = not bool(endpoint.permanent_session_uuid)
         else:
             self.is_dev_mode = True
@@ -85,7 +89,9 @@ class SessionBackend(WorkerBackend):
     def _runs_on_instance_pipeline(self) -> bool:
         # An on-premise instance serves one fixed pop and refuses a pipeline of any other,
         # so a local endpoint without a pop of its own runs on the instance's pipeline.
-        return self.endpoint.is_local_mode and self.compute_ctx is not None and self.compute_ctx.pop is None
+        # A relayed endpoint starts a pipeline of its own.
+        return (self.endpoint.is_local_mode and not self.relay
+                and self.compute_ctx is not None and self.compute_ctx.pop is None)
 
     async def _authorization_headers(self) -> dict[str, str]:
         headers = {}
@@ -250,6 +256,8 @@ class SessionBackend(WorkerBackend):
     async def set_pop(self, pop: Pop):
         if not self.is_dev_mode:
             raise PopConfigurationException(self.endpoint.pop_id, 'set_pop not supported in production mode')
+        if self.relay:
+            return await self._set_pop_on_relayed(pop)
         self.endpoint.pop = pop
         if self.compute_ctx:
             self.compute_ctx.pop = pop.model_dump()
@@ -264,6 +272,43 @@ class SessionBackend(WorkerBackend):
         response = await self.pipeline_patch('pop', content_type='application/json',
                                              data=pop.model_dump_json())
         return response
+
+    async def _set_pop_on_relayed(self, pop: Pop):
+        """Stop the endpoint's relayed pipeline and start another with the new pop.
+
+        A relayed pipeline's pop does not change: the instance refuses PATCH pop on it. The replacement
+        holds the create lock, so a create in flight for the old pop finishes first and its pipeline is
+        the one stopped. The endpoint's pop changes only once the old pipeline is stopped: a stop that
+        fails, or is cancelled, raises and leaves the old pipeline and its pop as they were, so
+        `disconnect()` still stops it. A create that fails puts the old pop back; the next job then
+        starts a pipeline of it.
+        """
+        if self.client_session is None:
+            self.endpoint.pop = pop
+            return {"pop": pop.model_dump()}
+        if self.worker_config is None:
+            await self.connect()
+        async with self._pipeline_create_lock:
+            worker_config = self.worker_config
+            assert worker_config is not None
+            old_pipeline_id = worker_config.get("pipeline_id") if self._owns_pipeline_id else None
+            if old_pipeline_id:
+                try:
+                    await self._delete_pipeline(await self.dev_mode_base_url(), old_pipeline_id)
+                except aiohttp.ClientResponseError as e:
+                    if e.status != 404:  # a 404 is a pipeline already gone
+                        raise
+                worker_config["pipeline_id"] = ""
+                self._owns_pipeline_id = False
+                if self.compute_ctx:
+                    self.compute_ctx.pipeline_id = ""
+                    self.compute_ctx.pipeline_owned = False
+            previous, self.endpoint.pop = self.endpoint.pop, pop
+            try:
+                return await self._create_pipeline()
+            except BaseException:
+                self.endpoint.pop = previous
+                raise
 
     async def _delete_pipeline(self, base_url: str, pipeline_id: str,
                                timeout: aiohttp.ClientTimeout | None = None) -> None:
@@ -359,6 +404,9 @@ class SessionBackend(WorkerBackend):
         }
         if self.endpoint.dataset_uuid is not None:
             body["datasetUuid"] = self.endpoint.dataset_uuid
+        if self.relay:
+            # ADR-0034 (relayed ad-hoc pipelines): the instance runs the pop in the cloud
+            body["relay"] = True
         return body
 
     async def _ensure_pipeline_started(self) -> dict[str, Any] | None:
@@ -376,6 +424,8 @@ class SessionBackend(WorkerBackend):
         if self.worker_config is None:
             raise PopNotStartedException(pop_id=self.endpoint.pop_id)
 
+        if self.relay and self.endpoint.pop is None:
+            raise ValueError(_RELAY_NEEDS_A_POP)
         start_pipeline_url = f'{await self.dev_mode_base_url()}/pipelines'
         headers = await self._authorization_headers()
 
@@ -578,11 +628,34 @@ class SessionBackend(WorkerBackend):
     #
 
     def accept(self, source: WorkerSource):
-        """Warn when an upload asks for media_cache_reencode, which a session's upload routes do not take.
+        """Refuse what the instance refuses or what cannot be sent, and warn about what has no effect.
+
+        An upload has no source definition on an instance's routes, so it takes no outputs and no events.
+        A relayed pipeline answers in prediction version 4 only, records nothing to the media cache and
+        delivers outputs with the cloud's rules (webhooks, the four events the cloud delivers). An upload
+        that asks for media_cache_reencode, which a session's upload routes do not take, is warned about.
 
         Warned here, when the job is submitted, so that the warning names the caller's line and is given
         once per call, not from the job's task on each attempt.
         """
+        if source.uploads and (source.outputs or source.events is not None):
+            raise ValueError('outputs and events are not taken for an upload on an instance session: its upload '
+                             'route has no source definition. Set them on a url or an asset source '
+                             '(load_from, load_from_group, load_asset), or use pipeline mode')
+        if source.events is not None:
+            check_caller_events(source.events, source.still())
+        if source.outputs:
+            check_outputs(source.outputs, cloud=self.relay)
+        if self.relay:
+            if self.endpoint.pop is None:
+                raise ValueError(_RELAY_NEEDS_A_POP)
+            if source.version is None:
+                source.version = PredictionVersion.V4
+            elif source.version != PredictionVersion.V4:
+                raise ValueError(f'a relayed pipeline answers in prediction version 4 only, not {int(source.version)}')
+            if source.media_cache_seconds is not None:
+                raise ValueError('media_cache_seconds is not taken on a relayed pipeline: it records nothing to the '
+                                 'media cache')
         if source.uploads and source.media_cache_reencode is not None:
             # The caller of the endpoint's method, past accept, _submit and that method.
             warnings.warn('media_cache_reencode is not taken by a session for an upload, and has no effect; '
@@ -626,8 +699,7 @@ class SessionBackend(WorkerBackend):
             query_params['videoMode'] = source.video_mode.value
         if source.is_live is not None:
             query_params["isLive"] = source.is_live
-        if source.version is not None:
-            query_params['version'] = source.version
+        query_params['version'] = source.version_or_default()
         if source.motion_detect is not None:
             query_params.update(source.motion_detect.model_dump(exclude_none=True))
         if source.media_cache_seconds is not None:
@@ -755,7 +827,7 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
         body: dict[str, Any] = {
             "sourceType": "URL",
             "url": source.urls[0],
-            "version": source.version,
+            "version": source.version_or_default(),
         }
         if source.motion_detect is not None:
             body.update(source.motion_detect.model_dump(exclude_none=True))
@@ -775,12 +847,13 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
             body['mediaCacheReencode'] = source.media_cache_reencode
         if source.rtsp_force_non_compliant_url is not None:
             body['rtspForceNonCompliantUrl'] = source.rtsp_force_non_compliant_url
+        _add_outputs(body, source)
         return body
     # Two or more URLs: one image group (no video/motion/fps).
     body = {
         "sourceType": "GROUP",
         "sources": [{"sourceType": "URL", "url": location} for location in source.urls],
-        "version": source.version,
+        "version": source.version_or_default(),
     }
     if source.component_params is not None:
         body['params'] = TypeAdapter(list[ComponentParams]).dump_python(source.component_params)
@@ -794,6 +867,7 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    _add_outputs(body, source)
     return body
 
 
@@ -801,7 +875,7 @@ def _asset_body(source: WorkerSource) -> dict[str, Any]:
     body: dict[str, Any] = {
         "sourceType": "ASSET_UUID",
         "assetUuid": source.asset_uuid,
-        "version": source.version
+        "version": source.version_or_default(),
     }
     if source.motion_detect is not None:
         body.update(source.motion_detect.model_dump())
@@ -817,4 +891,17 @@ def _asset_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    _add_outputs(body, source)
     return body
+
+
+def _add_outputs(body: dict[str, Any], source: WorkerSource) -> None:
+    """A source definition's outputs and the caller's events, top-level beside its params (spec 027)."""
+    if source.outputs:
+        body['outputs'] = [output.wire() for output in source.outputs]
+    if source.events is not None:
+        body['events'] = list(source.events)
+
+
+_RELAY_NEEDS_A_POP = ('a relayed pipeline needs a pop for the cloud to run: pass pop= to the endpoint or call '
+                      'set_pop() before a job')

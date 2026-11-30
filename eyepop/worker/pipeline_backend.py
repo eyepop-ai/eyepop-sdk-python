@@ -32,6 +32,7 @@ from eyepop.exceptions import (
 )
 from eyepop.settings import settings
 from eyepop.worker.media import MEDIA_READ_TIMEOUT
+from eyepop.worker.outputs import check_caller_events, check_outputs
 from eyepop.worker.worker_backend import WorkerBackend
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _UploadSource
 from eyepop.worker.worker_types import ComponentParams, Pop
@@ -663,6 +664,10 @@ class PipelineBackend(WorkerBackend):
         if source.group and (source.media_cache_seconds is not None or source.media_cache_reencode is not None):
             raise ValueError('media_cache_seconds and media_cache_reencode are not taken for a group in pipeline mode: '
                              'a group is still images and is not recorded')
+        if source.events is not None:
+            check_caller_events(source.events, source.still())
+        if source.outputs:
+            check_outputs(source.outputs, cloud=True)
         options = {
             'video_mode': None if _takes_video_mode(source) else source.video_mode,
             'rtsp_force_non_compliant_url': source.rtsp_force_non_compliant_url,
@@ -892,6 +897,10 @@ def _set_source_command(id: str, source: WorkerSource) -> dict[str, Any]:
         command['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         command['mediaCacheReencode'] = source.media_cache_reencode
+    if source.events is not None:
+        command['events'] = list(source.events)
+    if source.outputs:
+        command['outputs'] = [output.wire() for output in source.outputs]
     return command
 
 

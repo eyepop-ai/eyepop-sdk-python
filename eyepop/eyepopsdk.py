@@ -10,7 +10,7 @@ from eyepop.data.data_endpoint import DataEndpoint
 from eyepop.data.data_syncify import SyncDataEndpoint
 from eyepop.settings import account_uuid_from_env, settings
 from eyepop.worker.pipeline_backend import MAX_OPEN_SOURCES
-from eyepop.worker.worker_endpoint import WorkerEndpoint
+from eyepop.worker.worker_endpoint import WorkerEndpoint, check_relay_mode
 from eyepop.worker.worker_syncify import SyncWorkerEndpoint
 from eyepop.worker.worker_types import Pop
 
@@ -156,6 +156,7 @@ class EyePopSdk:
             account_id: str | None = None,
             is_pipeline_mode: bool | None = None,
             pipeline_api_url: str | None = None,
+            relay: bool = False,
     ) -> WorkerEndpoint | SyncWorkerEndpoint:
         if is_async:
             return EyePopSdk.async_worker(
@@ -178,6 +179,7 @@ class EyePopSdk:
                 account_id=account_id,
                 is_pipeline_mode=is_pipeline_mode,
                 pipeline_api_url=pipeline_api_url,
+                relay=relay,
             )
         else:
             return EyePopSdk.sync_worker(
@@ -200,6 +202,7 @@ class EyePopSdk:
                 account_id=account_id,
                 is_pipeline_mode=is_pipeline_mode,
                 pipeline_api_url=pipeline_api_url,
+                relay=relay,
             )
 
     @staticmethod
@@ -223,6 +226,7 @@ class EyePopSdk:
             account_id: str | None = None,
             is_pipeline_mode: bool | None = None,
             pipeline_api_url: str | None = None,
+            relay: bool = False,
     ) -> SyncWorkerEndpoint:
         endpoint = EyePopSdk.async_worker(
             pop_id=pop_id,
@@ -244,6 +248,7 @@ class EyePopSdk:
             account_id=account_id,
             is_pipeline_mode=is_pipeline_mode,
             pipeline_api_url=pipeline_api_url,
+            relay=relay,
         )
         return SyncWorkerEndpoint(endpoint)
 
@@ -268,6 +273,7 @@ class EyePopSdk:
             account_id: str | None = None,
             is_pipeline_mode: bool | None = None,
             pipeline_api_url: str | None = None,
+            relay: bool = False,
     ) -> WorkerEndpoint:
         """A worker endpoint.
 
@@ -284,6 +290,16 @@ class EyePopSdk:
         EyePop's cloud is deprecated and warns with a `DeprecationWarning`; a
         local one, an on-premise instance (`is_local_mode`), is how an instance
         is reached and does not.
+
+        `relay=True` (local mode only) starts the endpoint's pipeline on the
+        on-premise instance as a relayed pipeline (`POST /pipelines` with
+        `"relay": true`): its pop runs in the cloud, on the pipeline API, paid
+        for by the account of the instance's compute-API login, and its
+        predictions come back through the instance in prediction version 4. It
+        needs a pop (`pop=` or `set_pop()`), an instance with a compute-API
+        login and `pipeline-api-url`, and an instance whose pop is not fixed (no
+        boot pipeline); the instance refuses it otherwise. A pipeline API or a
+        cloud endpoint relays nothing, and `relay=True` raises `ValueError`.
         """
         if is_local_mode is None:
             local_mode_env = os.getenv("EYEPOP_LOCAL_MODE", "")
@@ -291,6 +307,9 @@ class EyePopSdk:
 
         if is_pipeline_mode is None:
             is_pipeline_mode = _pipeline_mode_default(is_local_mode, pipeline_api_url)
+
+        if relay:
+            check_relay_mode(is_local_mode=is_local_mode, is_pipeline_mode=is_pipeline_mode)
 
         if is_pipeline_mode:
             return _pipeline_endpoint(
@@ -393,6 +412,7 @@ class EyePopSdk:
             pop=pop,
             account_id=account_id,
             is_local_mode=is_local_mode,
+            relay=relay,
         )
         return endpoint
 
