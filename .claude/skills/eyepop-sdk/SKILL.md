@@ -44,7 +44,7 @@ The SDK reads `EYEPOP_API_KEY` from the environment automatically. Other env var
 | `EYEPOP_ENV` | No | Pipeline mode: `staging`, `production` or `local` picks the pipeline API and the compute API that mints the token (replaces setting `EYEPOP_URL` for staging). `pipeline_api_url=` overrides the pipeline API; an explicit `EYEPOP_URL` means `EYEPOP_ENV` is not read |
 | `EYEPOP_URL` | For staging | Compute API URL. Defaults to `https://compute.eyepop.ai` (production). Set to `https://compute.staging.eyepop.xyz` for staging. |
 
-**Important:** `EYEPOP_SECRET_KEY` is deprecated and should NOT be used in any code or documentation.
+**Important:** `EYEPOP_SECRET_KEY` is removed: web-api no longer accepts secret keys. Do NOT use it in any code or documentation; use an `eyp_...` compute-api API key as `EYEPOP_API_KEY`.
 
 See `eyepop-auth` skill for full authentication details.
 
@@ -68,7 +68,7 @@ async with EyePopSdk.async_worker(pop=pop) as endpoint:
     result = await job.predict()
 ```
 
-Worker endpoints run in **pipeline mode** by default: jobs go to the pipeline API, and you pass `pop=`. Session-only options (`secret_key`, a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version`, `dataset_uuid`, `EYEPOP_SESSION_UUID`, `job_queue_length` above 256) raise `ValueError`. For those, pass `is_pipeline_mode=False` or set `EYEPOP_PIPELINE_MODE=false`; a worker session is deprecated and warns with a `DeprecationWarning`, so prefer pipeline mode.
+Worker endpoints run in **pipeline mode** by default: jobs go to the pipeline API, and you pass `pop=`. Session-only options (a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version`, `dataset_uuid`, `EYEPOP_SESSION_UUID`, `job_queue_length` above 256) raise `ValueError`. For those, pass `is_pipeline_mode=False` or set `EYEPOP_PIPELINE_MODE=false`; a worker session is deprecated and warns with a `DeprecationWarning`, so prefer pipeline mode.
 
 Every upload and load method takes `outputs=[Output(...)]` (webhooks beside the results; `eyepop.worker.outputs`) and `events=[...]` (which prediction events `predict()` returns). Pipeline mode takes webhook outputs only; a worker session on an instance takes them on url and asset sources only. `relay=True` with `is_local_mode=True` makes an on-premise instance (one without a fixed pop) run the pop in the cloud; predictions are version 4 and a caught-up backlog's carry `"backlog": true`.
 
