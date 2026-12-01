@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`EYEPOP_SECRET_KEY` is no longer documented as a credential.** It is not supported: use an `eyp_...` API key as `EYEPOP_API_KEY`. With the default compute URL the SDK already rejects a secret key (`Compute API endpoint ... requires EYEPOP_API_KEY`); it is only exchanged when `EYEPOP_URL` names a web-api that serves `POST /authentication/token`, which eyepop-web-api#464 removes along with `POST /events` and `/api/v1/api-keys`. Documentation only: the `secret_key` option is still in the code.
+
 ### Added
 
 - **Source outputs** (AIW-194, eyepop-instance spec 027). Every upload and load method, async and sync, takes `outputs`, a list of `Output` models (or dicts of the same camelCase members) naming where the source's results go besides the caller, and `events`, the prediction events the caller itself gets back. `eyepop.worker.outputs` has `Output`, `WebhookTarget`, `MqttTarget`, `NatsTarget`, `OutputBatch`, `OutputRetry`, `OutputEvent` and `OutputFormat`. Pipeline mode sends both with `setSource` and takes webhook outputs and the events `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed` only. A worker session on an instance sends them top-level in a url or asset source's body, and also takes MQTT, NATS and stdout outputs; an upload there has no source definition, so `outputs` or `events` on it raises `ValueError`. What the server refuses raises before anything is sent: `prediction.made` with `prediction.tracked`, a webhook url that is not http(s) with a host, durations that are not Go durations or out of range, two outputs with one name, a caller event that is not a prediction event, and still images whose `events` lack `prediction.made`. Needs eyepop-worker 4.26.2 or later.

@@ -23,8 +23,7 @@ If your backend already holds a short-lived token, pass it as `access_token=` in
 
 | Variable | Description |
 | --- | --- |
-| `EYEPOP_PIPELINE_MODE` | Worker endpoints run on the pipeline API by default. Set to `false` to run on a worker session instead, which the three variables below and the section on persistent Deployments need. Local mode is a worker session unless this is `true`. A named Pop, a session UUID or a secret key raises `ValueError` in pipeline mode. |
-| `EYEPOP_SECRET_KEY` | Worker session only (`is_pipeline_mode=False`): secret key authentication, which works with named Pops. In pipeline mode a secret key alone raises `KeyError`. `EYEPOP_API_KEY` does not, and has to be unset — the SDK reads both, and a named Pop with an API key present raises `EYEPOP_API_KEY can only be used with transient pops`. |
+| `EYEPOP_PIPELINE_MODE` | Worker endpoints run on the pipeline API by default. Set to `false` to run on a worker session instead, which the two variables below and the section on persistent Deployments need. Local mode is a worker session unless this is `true`. A named Pop or a session UUID raises `ValueError` in pipeline mode. |
 | `EYEPOP_POP_ID` | Worker session only: named Pop to run. Defaults to `transient`. A named Pop raises `ValueError` in pipeline mode. |
 | `EYEPOP_SESSION_UUID` | Worker session only: attach to a persistent Deployment instead of creating a transient session. Raises `ValueError` in pipeline mode. |
 | `EYEPOP_ACCOUNT_UUID` | The account to work in. Required for some Data API calls, and names the account a worker's compute session runs for when the API key does not (same as `account_id=`). `EYEPOP_ACCOUNT_ID` is still read when this is unset, with a `DeprecationWarning`. |

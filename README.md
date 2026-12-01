@@ -37,7 +37,6 @@ Credentials are read from environment variables. Set **one** auth method:
 |---|---|
 | `EYEPOP_API_KEY` | API key from your dashboard. |
 | `EYEPOP_ACCESS_TOKEN` | Pre-issued OAuth access token. |
-| `EYEPOP_SECRET_KEY` | Secret key for a named pop. Worker session only: see [Pipeline mode](#pipeline-mode). |
 
 Optional:
 
@@ -298,7 +297,7 @@ with EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop) as endpoint:
 
 A worker endpoint runs its jobs on the pipeline API by default, not on a worker session. Pass
 `is_pipeline_mode=False`, or set `EYEPOP_PIPELINE_MODE=false`, to use a worker session, which is deprecated and warns with a `DeprecationWarning`; the argument
-wins over the environment. Code that names a session (`secret_key`, a `pop_id` other than `"transient"`, `session_uuid`,
+wins over the environment. Code that names a session (a `pop_id` other than `"transient"`, `session_uuid`,
 `session_name`, `pipeline_image`, `pipeline_version`, `dataset_uuid`, or `EYEPOP_SESSION_UUID` in the
 environment) raises `ValueError` in pipeline mode and needs the opt-out. Pass `pop=` (or call `set_pop()` before the first job): a job with no pop
 raises `ValueError`, since a pipeline with no pop runs nothing.
@@ -374,7 +373,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `session()` | Returns `{"pipeline_api_url": ...}`. |
 | `pipeline_get/post/patch/delete`, `dev_mode_base_url`, `dev_mode_pipeline_base_url` | Raise `NotImplementedError`: there is no worker session. |
 | `api_key`, `access_token` | An API key is exchanged at the compute API and never sent to the pipeline API; an access token is sent as given. |
-| `secret_key`, a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version` | Raise `ValueError` at construction. |
+| a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version` | Raise `ValueError` at construction. |
 | `dataset_uuid` | Raises `ValueError` at construction until the pipeline API writes to datasets (AWSU-316). |
 | Prediction version | The pipeline API's own (V3); none is sent. |
 
