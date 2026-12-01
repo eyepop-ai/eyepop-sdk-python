@@ -132,3 +132,27 @@ def test_event_task_and_instructions_are_sent() -> None:
 def test_instructions_without_task_rejected() -> None:
     with pytest.raises(ValueError, match="`instructions` require a `task`"):
         InferRequest(text_prompt="Describe", instructions="Focus.")
+
+
+def test_reasoning_effort_is_sent() -> None:
+    config = InferRuntimeConfig(image_size=2048, reasoning_effort="high")
+    body = _body(InferRequest(worker_release="gpt-6-astra", config=config))
+    assert body["config"]["reasoning_effort"] == "high"
+    assert body["config"]["image_size"] == 2048
+
+
+def test_reasoning_effort_is_not_sent_when_unset() -> None:
+    body = _body(InferRequest(text_prompt="Describe"))
+    assert "reasoning_effort" not in body["config"]
+
+
+def test_invalid_reasoning_effort_is_refused() -> None:
+    with pytest.raises(ValueError, match="reasoning_effort"):
+        InferRuntimeConfig(reasoning_effort="max")  # type: ignore[arg-type]
+
+
+def test_extra_config_keys_are_sent() -> None:
+    config = InferRuntimeConfig(custom_param="value")  # type: ignore[call-arg]
+    assert config.model_extra == {"custom_param": "value"}
+    body = _body(InferRequest(text_prompt="Describe", config=config))
+    assert body["config"]["custom_param"] == "value"

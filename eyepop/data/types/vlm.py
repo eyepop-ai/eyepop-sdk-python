@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal, Self, Sequence
 
 from openapi_pydantic import Schema
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from eyepop.data.types.asset import Area
 from eyepop.data.types.dataset import AutoAnnotatePrompt
@@ -88,9 +88,11 @@ def resolve_worker_release(model: VlmModel | None, worker_release: str | None) -
 class InferRuntimeConfig(BaseModel):
     """Runtime configuration for ad-hoc inference [EXPERIMENTAL].
 
-    Common generation parameters are typed explicitly. Additional HuggingFace
-    kwargs are accepted via extra="allow" and accessible via model_extra.
+    Common generation parameters are typed explicitly. Other keys are accepted, sent as given and
+    accessible via `model_extra`.
     """
+
+    model_config = ConfigDict(extra="allow")
 
     max_new_tokens: int | None = Field(
         default=200, description="Maximum tokens to generate"
@@ -119,6 +121,13 @@ class InferRuntimeConfig(BaseModel):
     roi: Area | None = Field(
         default=None,
         description="Region of interest for cropping",
+    )
+    reasoning_effort: Literal["low", "medium", "high"] | None = Field(
+        default=None,
+        description=(
+            "How long a reasoning model thinks before it answers; gpt_6_astra and gemini_4_argon "
+            "only. Unset uses the model's default (medium); qwen3 ignores it."
+        ),
     )
 
 
@@ -396,6 +405,11 @@ class InferRunInfo(BaseModel):
     )
     output_tokens: int | None = Field(
         default=None, description="Number of tokens generated in the model output"
+    )
+    reasoning_tokens: int | None = Field(
+        default=None,
+        description="Of output_tokens, those a reasoning model spent thinking; "
+        "gpt_6_astra and gemini_4_argon only",
     )
     aspect_ratio: float | None = Field(
         default=None, description="Aspect ratio of the processed media (width/height)"
