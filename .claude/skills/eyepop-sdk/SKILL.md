@@ -44,7 +44,7 @@ The SDK reads `EYEPOP_API_KEY` from the environment automatically. Other env var
 | `EYEPOP_ENV` | No | Pipeline mode: `staging`, `production` or `local` picks the pipeline API and the compute API that mints the token (replaces setting `EYEPOP_URL` for staging). `pipeline_api_url=` overrides the pipeline API; an explicit `EYEPOP_URL` means `EYEPOP_ENV` is not read |
 | `EYEPOP_URL` | For staging | Compute API URL. Defaults to `https://compute.eyepop.ai` (production). Set to `https://compute.staging.eyepop.xyz` for staging. |
 
-**Important:** `EYEPOP_SECRET_KEY` is removed: web-api no longer accepts secret keys. Do NOT use it in any code or documentation; use an `eyp_...` compute-api API key as `EYEPOP_API_KEY`.
+**Important:** `EYEPOP_SECRET_KEY` is not supported (web-api eyepop-web-api#464 removes the secret-key routes). Do NOT use it in any code or documentation; use an `eyp_...` compute-api API key as `EYEPOP_API_KEY`.
 
 See `eyepop-auth` skill for full authentication details.
 

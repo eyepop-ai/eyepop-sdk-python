@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Documentation
+### Changed
 
-- **`EYEPOP_SECRET_KEY` is no longer documented as working.** web-api removes `POST /authentication/token`, `POST /events` and `/api/v1/api-keys` (eyepop-web-api#464), so a secret key can no longer be exchanged for a token. Use an `eyp_...` API key as `EYEPOP_API_KEY`. The SDK code still has the `secret_key` option; it fails against a web-api that has dropped the route.
+- **`EYEPOP_SECRET_KEY` is no longer documented as a credential.** It is not supported: use an `eyp_...` API key as `EYEPOP_API_KEY`. With the default compute URL the SDK already rejects a secret key (`Compute API endpoint ... requires EYEPOP_API_KEY`); it is only exchanged when `EYEPOP_URL` names a web-api that serves `POST /authentication/token`, which eyepop-web-api#464 removes along with `POST /events` and `/api/v1/api-keys`. Documentation only: the `secret_key` option is still in the code.
 
 ### Added
 
