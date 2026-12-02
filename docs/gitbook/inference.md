@@ -30,6 +30,34 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
         result = endpoint.upload_stream(file, "image/jpeg").predict()
 ```
 
+### Live streams sent as they are captured
+
+A live upload (`upload_stream(..., is_live=True)`) is paced by the pipeline to its own timestamps, so a
+recorded file sent as live plays at its own speed. A stream you send as it is captured, such as a camera"s
+live MPEG-TS read from a pipe, is real time already: pass `real_time=True` and the pipeline does not pace
+it again. Paced, a real-time stream keeps the length of any stall in the sender, a network hiccup or a slow
+first frame, on its latency for the rest of the stream (one 0.5 s stall left every
+later frame 0.5 s late).
+
+```python
+with EyePopSdk.sync_worker(pop=pop) as endpoint:
+    camera = subprocess.Popen(["ffmpeg", "-i", "rtsp://camera/stream", "-c", "copy", "-f", "mpegts", "-"],
+                              stdout=subprocess.PIPE)
+    job = endpoint.upload_stream(camera.stdout, "video/mp2t", is_live=True, real_time=True)
+    while result := job.predict():
+        print(result)
+```
+
+- `real_time` needs `is_live=True`; with anything else it raises `ValueError`.
+- Unset, it is off, except for a stream that says it is real time itself with a `real_time` attribute
+  that is `True`: `eyepop.relay.RtspRelayStream` (from `rtsp_relay_stream()`) does, so a relayed camera
+  is marked without asking. Never set it on a recorded file: unpaced, it plays as fast as it uploads.
+- Pipeline mode sends it as `"realTime": true` with the live upload"s `setSource`, which needs
+  eyepop-worker 4.31.2 or later. An older pipeline API refuses the member; the SDK then sends the
+  upload again without it, as every later live upload on the endpoint, and logs a warning once. None of the
+  stream is read before the pipeline API takes the source, so the retry loses no bytes.
+- A worker session does not send it.
+
 ### URLs
 
 `load_from()` hands the platform a URL and lets it fetch, so nothing uploads from your application. [Source Types](../../platform/sources-and-options/sources.md) lists every scheme it accepts.

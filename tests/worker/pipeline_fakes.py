@@ -91,6 +91,9 @@ class FakePipelineAPI(_Server):
     first, as (status, headers, body); after them `range`, `frame` and `clip` answer with `media_range`,
     `media_frame` and `media_clip`, and each read is kept in `media_reads`. `media_stalls` hold the
     reads back first, a number of seconds each, in turn; `media_clip_chunk_delay` paces a clip's chunks.
+    `knows_real_time` False plays a pipeline API from before eyepop-pipeline#480, which decodes setSource
+    strictly and refuses `realTime` invalid_request, as eyepop-worker 4.31.1 and older do; a `realTime`
+    on a source that is not a single live upload is refused invalid_request either way.
     """
 
     def __init__(self):
@@ -108,6 +111,7 @@ class FakePipelineAPI(_Server):
         self.close_on_open: tuple[int, str] | None = None
         # False plays a pipeline API from before stopSource, which answers it unknown_command.
         self.knows_stop_source = True
+        self.knows_real_time = True
         self.pop_delay = 0.0
         self.queue_full_at: int | None = None
         self.queue_full_refused = 0
@@ -288,6 +292,15 @@ class _Run:
         if self.fake.refusals:
             await self.send({"type": "error", "id": id_, "error": self.fake.refusals.pop(0), "message": "refused"})
             return
+        if "realTime" in command:
+            if not self.fake.knows_real_time:
+                await self.send({"type": "error", "id": id_, "error": "invalid_request",
+                                 "message": 'json: unknown field "realTime"'})
+                return
+            if not (command.get("live") and "upload" in command):
+                await self.send({"type": "error", "id": id_, "error": "invalid_request",
+                                 "message": "realTime is taken on a live upload only"})
+                return
         if self.fake.queue_full_at is not None and len(self.open) >= self.fake.queue_full_at:
             self.fake.queue_full_refused += 1
             await self.send({"type": "error", "id": id_, "error": "queue_full", "message": "socket full"})

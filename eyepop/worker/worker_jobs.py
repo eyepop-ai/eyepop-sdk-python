@@ -80,6 +80,9 @@ class WorkerSource:
     group: bool = False
     video_mode: VideoMode | None = None
     is_live: bool | None = None
+    real_time: bool | None = None
+    """Whether a live upload is sent as it is captured, so the pipeline API does not pace it to its timestamps
+    (eyepop-pipeline#480). Only a live upload takes it."""
     component_params: list[ComponentParams] | None = None
     motion_detect: MotionDetectConfig | None = None
     roi: Area | None = None

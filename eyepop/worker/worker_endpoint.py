@@ -222,11 +222,23 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
+            real_time: bool | None = None,
     ) -> WorkerJob:
+        """Upload a stream of media, read as the pipeline asks for it.
+
+        `real_time=True` says the stream is sent as it is captured, such as a camera's live MPEG-TS
+        read as it is recorded: in pipeline mode the pipeline API then does not pace it to its own
+        timestamps, so a stall in the sender does not stay on the stream's latency (eyepop-pipeline#480).
+        It needs `is_live=True`. Unset, it is on for a stream that says it is real time itself
+        (a `real_time` attribute that is True, as `eyepop.relay.RtspRelayStream` has) and off for any
+        other: a recorded file sent as live must stay paced, or it plays faster than real time.
+        A worker session does not send it.
+        """
         return await self._submit(WorkerSource(
             uploads=[_stream_upload(stream, mime_type)],
             video_mode=video_mode,
             is_live=is_live,
+            real_time=_real_time(stream, is_live, real_time),
             component_params=params,
             motion_detect=motion_detect,
             roi=roi,
@@ -537,3 +549,12 @@ def _refuse_session_options(**options: Any):
         raise ValueError("pipeline mode takes an API key or a user access token, not a secret key")
     raise ValueError(f"pipeline mode runs no worker session; it takes no {', '.join(named)}. "
                      "For a worker session pass is_pipeline_mode=False or set EYEPOP_PIPELINE_MODE=false")
+
+
+def _real_time(stream: object, is_live: bool | None, real_time: bool | None) -> bool:
+    """Whether a stream upload is sent as captured: the caller's word, else the stream's own on a live upload."""
+    if real_time is None:
+        return bool(is_live) and getattr(stream, 'real_time', False) is True
+    if real_time and not is_live:
+        raise ValueError('real_time needs is_live=True: only a live upload is sent as it is captured')
+    return real_time
