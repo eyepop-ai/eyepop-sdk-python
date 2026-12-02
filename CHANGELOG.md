@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-02
+
 ### Added
 
-- **`TrackingComponent.predictionHorizonSeconds`**: how long a track the detector lost keeps moving as it last moved; after it the track stands until it is matched again or `maxAgeSeconds` ends it. Unset keeps the worker's default (0.5 s); a negative value raises `ValidationError`. Needs a worker with eyepop-instance#830 and eyepop-pipeline#494; an older worker refuses a pop that sets it.
+- **`TrackingComponent.predictionHorizonSeconds`**: how long a track the detector lost keeps moving as it last moved; after it the track stands until it is matched again or `maxAgeSeconds` ends it. Unset keeps the worker's default (0.5 s); a negative value raises `ValidationError`. Needs eyepop-worker 4.32.0 or later (eyepop-instance#830, eyepop-pipeline#494); an older worker refuses a pop that sets it.
 
 ## [4.4.0] - 2026-12-02
 
