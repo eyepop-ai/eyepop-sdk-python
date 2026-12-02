@@ -48,7 +48,7 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
         print(result)
 ```
 
-- `real_time` needs `is_live=True`; with anything else it raises `ValueError`.
+- `real_time=True` needs `is_live=True`; without it, it raises `ValueError`. `real_time=False` and leaving it unset are fine on any upload.
 - Unset, it is off, except for a stream that says it is real time itself with a `real_time` attribute
   that is `True`: `eyepop.relay.RtspRelayStream` (from `rtsp_relay_stream()`) does, so a relayed camera
   is marked without asking. Never set it on a recorded file: unpaced, it plays as fast as it uploads.
