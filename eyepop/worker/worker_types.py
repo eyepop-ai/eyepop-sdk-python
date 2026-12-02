@@ -221,6 +221,9 @@ class TrackingComponent(BaseComponent):
     reidModelUuid: str | None = None
     reidModel: str | None = None
     maxAgeSeconds: float | None = None
+    # how long a track the detector lost keeps moving as it last moved; after it
+    # the track stands until it is matched again or maxAgeSeconds ends it
+    predictionHorizonSeconds: float | None = Field(default=None, ge=0)
     iouThreshold: float | None = None
     simThreshold: float | None = None
     agnostic: bool | None = None
