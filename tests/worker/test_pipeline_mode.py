@@ -1206,3 +1206,138 @@ async def test_a_read_answered_401_exchanges_the_api_key_once_more(compute: Fake
     async with worker(compute) as endpoint:
         assert await endpoint.media_range("v1.a-recording") == (1_000, 9_000)
     assert [r.authorization for r in pipeline.media_reads] == ["Bearer minted-1", "Bearer minted-2"]
+
+
+# realTime (eyepop-pipeline#480)
+
+
+class _CameraStream:
+    """A stream that says it is sent as captured, as eyepop.relay.RtspRelayStream does."""
+
+    real_time = True
+
+    def __init__(self, *pieces: bytes):
+        self.pieces = pieces
+
+    async def __aiter__(self):
+        for piece in self.pieces:
+            yield piece
+
+
+def _all_sources(pipeline: FakePipelineAPI) -> list[dict]:
+    """Every setSource, on whichever socket, in the order the sockets opened: a live source holds its socket."""
+    return [source for socket in pipeline.sockets for source in socket.sources]
+
+
+def _pieces(*pieces: bytes):
+    async def gen():
+        for piece in pieces:
+            yield piece
+    return gen()
+
+
+async def test_a_live_upload_marked_real_time_says_so(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        live = await endpoint.upload_stream(_pieces(b"ts ", b"bytes"), "video/mp2t", is_live=True, real_time=True)
+        assert await live.predict() == prediction(0)
+        await live.cancel()
+    source = pipeline.sockets[0].sources[0]
+    assert (source["live"], source["realTime"]) == (True, True)
+
+
+async def test_a_live_upload_is_not_real_time_unless_marked(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        live = await endpoint.upload_stream(_pieces(b"recorded"), "video/mp2t", is_live=True)
+        assert await live.predict() == prediction(0)
+        await live.cancel()
+        off = await endpoint.upload_stream(_CameraStream(b"ts"), "video/mp2t", is_live=True, real_time=False)
+        assert await off.predict() == prediction(0)
+        await off.cancel()
+    assert all("realTime" not in source for source in _all_sources(pipeline))
+
+
+async def test_a_stream_that_says_it_is_real_time_is_marked_when_live(compute: FakeComputeAPI,
+                                                                       pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        live = await endpoint.upload_stream(_CameraStream(b"ts ", b"bytes"), "video/mp2t", is_live=True)
+        assert await live.predict() == prediction(0)
+        await live.cancel()
+        await predictions(await endpoint.upload_stream(_CameraStream(b"ts"), "video/mp2t"))
+    live_source, file_source = _all_sources(pipeline)
+    assert live_source["realTime"] is True
+    assert "realTime" not in file_source and "live" not in file_source
+
+
+async def test_real_time_without_is_live_raises(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        with pytest.raises(ValueError, match="is_live"):
+            await endpoint.upload_stream(_pieces(b"x"), "video/mp2t", real_time=True)
+    assert pipeline.sockets == [] or pipeline.sockets[0].sources == []
+
+
+async def test_an_older_pipeline_api_gets_the_live_upload_again_without_real_time(
+        compute: FakeComputeAPI, pipeline: FakePipelineAPI, caplog: pytest.LogCaptureFixture):
+    pipeline.knows_real_time = False
+    with caplog.at_level(logging.WARNING, logger="eyepop"):
+        async with worker(compute) as endpoint:
+            first = await endpoint.upload_stream(_pieces(b"first ", b"camera"), "video/mp2t", is_live=True,
+                                                 real_time=True)
+            assert await first.predict() == prediction(0)
+            await first.cancel()
+            second = await endpoint.upload_stream(_pieces(b"second"), "video/mp2t", is_live=True, real_time=True)
+            assert await second.predict() == prediction(0)
+            await second.cancel()
+    refused, first_sent, second_sent = _all_sources(pipeline)
+    assert refused["realTime"] is True
+    assert "realTime" not in first_sent and "realTime" not in second_sent
+    # nothing of the caller's stream was read into the refused source
+    media = {id_: m for socket in pipeline.sockets for id_, m in socket.media.items()}
+    assert refused["id"] not in media
+    assert media[first_sent["id"]] == {None: b"first camera"}
+    assert media[second_sent["id"]] == {None: b"second"}
+    warned = [r for r in caplog.records if "does not take realTime" in r.getMessage()]
+    assert len(warned) == 1
+
+
+async def test_live_uploads_refused_together_for_real_time_each_go_again(compute: FakeComputeAPI,
+                                                                         pipeline: FakePipelineAPI,
+                                                                         caplog: pytest.LogCaptureFixture):
+    pipeline.knows_real_time = False
+    with caplog.at_level(logging.WARNING, logger="eyepop"):
+        async with worker(compute) as endpoint:
+            jobs = [await endpoint.upload_stream(_pieces(b"cam %d" % n), "video/mp2t", is_live=True, real_time=True)
+                    for n in range(2)]
+            for job in jobs:
+                assert await job.predict() == prediction(0)
+                await job.cancel()
+    sent = [s for s in _all_sources(pipeline) if "realTime" not in s]
+    assert len(sent) == 2
+    assert len([r for r in caplog.records if "does not take realTime" in r.getMessage()]) == 1
+
+
+async def test_another_invalid_request_on_a_real_time_upload_still_raises(compute: FakeComputeAPI,
+                                                                          pipeline: FakePipelineAPI):
+    pipeline.refusals = ["invalid_request"]
+    async with worker(compute) as endpoint:
+        job = await endpoint.upload_stream(_pieces(b"x"), "video/mp2t", is_live=True, real_time=True)
+        with pytest.raises(PipelineCommandException):
+            await job.predict()
+    assert len(pipeline.sockets[0].sources) == 1
+
+
+def test_only_a_single_live_upload_takes_real_time():
+    from eyepop.worker.pipeline_backend import _set_source_command
+    upload = _UploadSource(lambda: io.BytesIO(b""), "video/mp2t")
+    live = WorkerSource(uploads=[upload], is_live=True, real_time=True)
+    assert _set_source_command("a", live)["realTime"] is True
+    assert "realTime" not in _set_source_command("a", live, real_time=False)
+    assert "realTime" not in _set_source_command("a", WorkerSource(uploads=[upload], real_time=True))
+    assert "realTime" not in _set_source_command("a", WorkerSource(uploads=[upload, upload], group=True,
+                                                                   is_live=True, real_time=True))
+    assert "realTime" not in _set_source_command("a", WorkerSource(urls=["rtsp://cam"], is_live=True,
+                                                                   real_time=True))
+
+
+def test_the_relay_stream_says_it_is_real_time():
+    from eyepop.relay import RtspRelayStream
+    assert RtspRelayStream.real_time is True

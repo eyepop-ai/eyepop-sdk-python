@@ -142,7 +142,14 @@ class RtspRelayStream:
     wrapped in whatever the HTTP client made of it - by which point "the camera
     went away, reconnect" and "the worker refused this, do not" look the same.
     So the failure is recorded here and read afterwards.
+
+    :attr:`real_time` is True: the bytes are the camera's, sent as it records
+    them, so ``upload_stream(..., is_live=True)`` marks the upload real time
+    and the pipeline API does not pace it again (eyepop-pipeline#480).
     """
+
+    real_time = True
+    """Sent as the camera records it; ``upload_stream`` reads it as the default of its ``real_time``."""
 
     def __init__(
         self,

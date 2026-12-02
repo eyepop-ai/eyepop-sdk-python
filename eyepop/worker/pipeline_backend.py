@@ -105,6 +105,18 @@ class _Upload:
         self.ended = True
         self.granted.set()
 
+    async def sent(self):
+        """Wait for the server's `send`, before a byte of the upload is read; raise _UploadEnded if the source ended.
+
+        A source the pipeline API refuses never gets one, so a caller's stream is not read
+        into a refused source and can go again (the realTime fallback).
+        """
+        while not self.sending and not self.ended:
+            self.granted.clear()
+            await self.granted.wait()
+        if self.ended:
+            raise _UploadEnded()
+
     async def take(self, most: int) -> int:
         while self.credit <= 0 and not self.ended:
             self.granted.clear()
@@ -127,6 +139,8 @@ class _Source:
     uploads: dict[int | None, _Upload] = field(default_factory=dict)
     # The socket's ended count when the setSource went out.
     ended_before: int = 0
+    # Whether its setSource said realTime.
+    real_time: bool = False
 
     def close(self, error: BaseException):
         for upload in self.uploads.values():
@@ -231,6 +245,9 @@ class PipelineBackend(WorkerBackend):
         self._late_uploaded: set[asyncio.Task] = set()
         # Reconnects at once since a source last played.
         self._reconnects = 0
+        # Set once the pipeline API refused realTime as a member it does not know: it predates
+        # eyepop-pipeline#480, and live uploads go without it from then on.
+        self._no_real_time = False
 
     def _wake(self):
         """Have the send waiting for room look again."""
@@ -718,6 +735,10 @@ class PipelineBackend(WorkerBackend):
                 uploader = asyncio.create_task(self._upload(socket, source, job))
             try:
                 refused = await self._follow(job, source)
+            except PipelineCommandException as e:
+                if not (source.real_time and _refuses_real_time(e)):
+                    raise
+                refused = 'real_time'
             finally:
                 self._open.pop(job, None)
                 socket.sources.pop(source.id, None)
@@ -729,6 +750,13 @@ class PipelineBackend(WorkerBackend):
                             await _finish_upload(socket, source.id, member)
             if refused is None:
                 return
+            if refused == 'real_time':
+                # Every source refused for it goes again, not only the first: two can be in flight at once.
+                if not self._no_real_time:
+                    self._no_real_time = True
+                    log.warning('the pipeline API does not take realTime (it predates eyepop-worker 4.31.2): '
+                                'live uploads go without it and are paced to their timestamps')
+                continue
             if refused == 'queue_full':
                 if not socket.accepted and socket.ended == source.ended_before:
                     raise PipelineCommandException('queue_full', 'the socket refused the source with none of its own open')
@@ -774,7 +802,8 @@ class PipelineBackend(WorkerBackend):
                     # refused source sending its media at once.
                     await self._room.wait()
             source = _Source(self._new_id('source'))
-            command = _set_source_command(source.id, job.source)
+            command = _set_source_command(source.id, job.source, real_time=not self._no_real_time)
+            source.real_time = bool(command.get('realTime'))
             if combined is None:
                 for key in _upload_keys(job.source):
                     source.uploads[key] = _Upload()
@@ -839,6 +868,7 @@ class PipelineBackend(WorkerBackend):
         try:
             for key, upload_source in zip(_upload_keys(job.source), job.source.uploads, strict=True):
                 upload = source.uploads[key]
+                await upload.sent()
                 stream = upload_source.open_stream()
                 try:
                     async for piece in _pieces(stream):
@@ -863,8 +893,12 @@ def _content_type(upload: _UploadSource) -> str:
     return upload.mime_type or 'application/octet-stream'
 
 
-def _set_source_command(id: str, source: WorkerSource) -> dict[str, Any]:
-    """The setSource that names the source and carries the options the socket takes."""
+def _set_source_command(id: str, source: WorkerSource, real_time: bool = True) -> dict[str, Any]:
+    """The setSource that names the source and carries the options the socket takes.
+
+    `realTime` goes with a single live upload the caller marked real time, unless `real_time` is
+    False because the pipeline API refused it before.
+    """
     command: dict[str, Any] = {'type': 'setSource', 'id': id}
     if source.uploads:
         if source.group:
@@ -889,6 +923,8 @@ def _set_source_command(id: str, source: WorkerSource) -> dict[str, Any]:
         command['targetResolution'] = source.target_resolution.model_dump()
     if source.is_live:
         command['live'] = True
+        if real_time and source.real_time and source.uploads and not source.group:
+            command['realTime'] = True
     if source.video_mode is not None and _takes_video_mode(source):
         command['videoMode'] = source.video_mode.value
     if source.motion_detect is not None and not source.group:
@@ -902,6 +938,11 @@ def _set_source_command(id: str, source: WorkerSource) -> dict[str, Any]:
     if source.outputs:
         command['outputs'] = [output.wire() for output in source.outputs]
     return command
+
+
+def _refuses_real_time(e: PipelineCommandException) -> bool:
+    """A setSource a pipeline API older than realTime refused for the member, which it decodes strictly."""
+    return e.error == 'invalid_request' and 'unknown field "realTime"' in e.message
 
 
 def _takes_video_mode(source: WorkerSource) -> bool:
