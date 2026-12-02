@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-02
+
 ### Added
 
 - **`real_time` on `upload_stream`** (eyepop-pipeline#480), async and sync: a live upload (`is_live=True`) sent as it is captured, such as a camera's live MPEG-TS, says so and the pipeline does not pace it to its timestamps again. Paced, one sender stall stayed on the stream's latency for good (a 0.5 s stall left every later frame 0.5 s late). Unset it is off, except for a stream with a `real_time` attribute that is `True`: `eyepop.relay.RtspRelayStream` now has one, so a relayed camera is marked by default. `real_time=True` without `is_live=True` raises `ValueError`. Pipeline mode sends it as `"realTime": true` with the live upload's `setSource`; it needs eyepop-worker 4.31.2 or later. An older pipeline API refuses the member (`invalid_request`, `unknown field "realTime"`): the SDK sends that upload again without it, and every later live upload of the endpoint, and logs a warning once. A worker session does not send it.
