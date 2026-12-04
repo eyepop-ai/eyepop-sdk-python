@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from eyepop.worker.worker_types import InferenceComponent, Pop, TrackingComponent
+from eyepop.worker.worker_types import InferenceComponent, Pop, Tracker, TrackingComponent
 
 
 def test_inference_component_sends_classes():
@@ -49,3 +49,43 @@ def test_pop_reads_prediction_horizon():
 def test_prediction_horizon_must_not_be_negative():
     with pytest.raises(ValidationError):
         TrackingComponent(predictionHorizonSeconds=-1)
+
+
+def test_tracking_component_sends_botsort_and_its_settings():
+    component = TrackingComponent(tracker=Tracker.BOTSORT, maxAgeSeconds=5, matchThreshold=0.8, outputUnconfirmed=False)
+
+    assert component.model_dump(mode="json", exclude_none=True) == {
+        "type": "tracking",
+        "tracker": "botsort",
+        "maxAgeSeconds": 5,
+        "matchThreshold": 0.8,
+        "outputUnconfirmed": False,
+    }
+
+
+def test_pop_reads_a_tracker_and_its_settings():
+    pop = Pop.model_validate(
+        {
+            "components": [
+                {
+                    "type": "inference",
+                    "ability": "eyepop.common-objects:latest",
+                    "forward": {
+                        "targets": [{"type": "tracking", "tracker": "botsort", "trackHighThreshold": 0.5, "useEmbeddings": True}]
+                    },
+                }
+            ]
+        }
+    )
+
+    tracking = pop.model_dump(mode="json", exclude_none=True)["components"][0]["forward"]["targets"][0]
+    assert tracking == {"type": "tracking", "tracker": "botsort", "trackHighThreshold": 0.5, "useEmbeddings": True}
+
+
+def test_a_tracking_component_without_a_tracker_sends_none():
+    assert "tracker" not in TrackingComponent(maxAgeSeconds=5).model_dump(exclude_none=True)
+
+
+def test_an_unknown_tracker_is_rejected():
+    with pytest.raises(ValidationError):
+        TrackingComponent(tracker="sort")

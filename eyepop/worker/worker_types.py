@@ -216,8 +216,23 @@ class MotionModel(enum.StrEnum):
     CONSTANT_ACCELERATION = "constant_acceleration"
 
 
+class Tracker(enum.StrEnum):
+    DEEPSORT = "deepsort"
+    BOTSORT = "botsort"
+
+
 class TrackingComponent(BaseComponent):
+    """Tracks the objects of the component it forwards from.
+
+    `tracker` picks the worker's tracker. Each tracker takes only its own
+    settings, plus the shared `reidModel`, `reidModelUuid`, `maxAgeSeconds` and
+    `agnostic`; the worker refuses a Pop that sets the other tracker's. Unset,
+    the tracker is the one whose own settings the component sets, and deepsort
+    when it sets neither's. The botsort settings are at the end.
+    """
+
     type: Literal[PopComponentType.TRACKING] = PopComponentType.TRACKING  # pyright: ignore[reportIncompatibleVariableOverride]
+    tracker: Tracker | None = None
     reidModelUuid: str | None = None
     reidModel: str | None = None
     maxAgeSeconds: float | None = None
@@ -245,6 +260,19 @@ class TrackingComponent(BaseComponent):
     classHysteresisLowThreshold: float | None = None
     classHysteresisMinHoldFrames: int | None = None
     classHysteresisAllowedClasses: list[str] | None = None
+    # botsort only: thresholds on a detection's confidence or on a matching cost
+    trackHighThreshold: float | None = None
+    trackLowThreshold: float | None = None
+    newTrackThreshold: float | None = None
+    matchThreshold: float | None = None
+    secondMatchThreshold: float | None = None
+    unconfirmedMatchThreshold: float | None = None
+    fuseFirstAssociate: bool | None = None
+    useEmbeddings: bool | None = None
+    proximityThreshold: float | None = None
+    appearanceThreshold: float | None = None
+    unconfirmedEmbeddingScale: float | None = None
+    outputUnconfirmed: bool | None = None
 
     model_config = ConfigDict(extra='forbid')
 
