@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`dataset_uuid=` on `EyePopSdk.worker`, `async_worker`, `sync_worker` and `WorkerEndpoint`**, and the `datasetUuid` a worker session's `POST /pipelines` sent. It was never published: pipeline mode already refused it, and the session's dataset ingester is gone (AIW-210). Use a dataset output instead. `examples/pop_demo.py` loses `--dataset-uuid`. The data endpoint's `dataset_uuid` arguments are unchanged.
 
+### Fixed
+
+- **`Pop` rejected 10 of the 12 builtin pops** (#241). The builtin pops carry the legacy `tracing` component, which the worker reads as a tracking component. `Pop` now accepts it as `TracingComponent`, a `TrackingComponent` that keeps its `tracing` spelling when sent back, and `PopComponentType.TRACING` is back.
+- **`PopForwardOperator.type` is optional**, as it is on the worker, which forwards the full frame when it is unset. The builtin pops send an operator with only `includeClasses`.
+
 ## [4.5.0] - 2026-12-02
 
 ### Added
