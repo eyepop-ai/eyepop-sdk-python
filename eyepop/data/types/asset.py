@@ -60,7 +60,8 @@ class AssetSourceMetadata(BaseModel):
     """Where an asset came from, when something other than an upload wrote it, such as a dataset output.
 
     A pipeline's dataset output (eyepop-instance ADR-0037) sets `origin` to "pipeline" and fills in the
-    stream, source, recording and times of the frame, the pop that annotated it and the output's tags.
+    stream, source, recording and times of the frame and the output's tags. The annotation's `source`
+    (`pop:<annotationSource>`) names the output that wrote it.
     `list_assets` filters by tags, stream, source and capture time.
     """
 
@@ -73,7 +74,6 @@ class AssetSourceMetadata(BaseModel):
     """The frame's media time, in nanoseconds."""
     captured_at_ns: int | None = None
     """The wall-clock time the frame was captured, in nanoseconds since the epoch, when the source has one."""
-    pop: str | None = None
     tags: list[str] = []
 
 

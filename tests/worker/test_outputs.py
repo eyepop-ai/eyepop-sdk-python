@@ -118,11 +118,11 @@ def dataset(name: str = "ds", events: list[str] | None = None, **target) -> Outp
 
 def test_a_dataset_output_is_sent_in_camel_case():
     output = dataset(events=["prediction.selected", "stream.status_changed"], partition="train",
-                     tags=["site:berlin"], max_assets_per_minute=2)
+                     tags=["site:berlin"], max_assets_per_minute=2, annotation_source="people-counter")
     assert output.wire() == {
         "name": "ds", "type": "dataset", "events": ["prediction.selected", "stream.status_changed"],
         "dataset": {"datasetUuid": DATASET, "mode": "image", "partition": "train", "tags": ["site:berlin"],
-                    "maxAssetsPerMinute": 2},
+                    "maxAssetsPerMinute": 2, "annotationSource": "people-counter"},
     }
     assert dataset().wire()["dataset"] == {"datasetUuid": DATASET, "mode": "image"}
     assert "dataset" in CLOUD_OUTPUT_TYPES
@@ -130,10 +130,12 @@ def test_a_dataset_output_is_sent_in_camel_case():
 
 def test_a_dataset_output_is_also_taken_as_a_dict_in_either_spelling():
     camel = Output.model_validate({"name": "ds", "type": "dataset", "events": ["prediction.tracked"],
-                                   "dataset": {"datasetUuid": DATASET, "maxAssetsPerMinute": 3}})
+                                   "dataset": {"datasetUuid": DATASET, "maxAssetsPerMinute": 3,
+                                               "annotationSource": "people"}})
     snake = Output.model_validate({"name": "ds", "type": "dataset", "events": ["prediction.tracked"],
-                                   "dataset": {"dataset_uuid": DATASET, "max_assets_per_minute": 3}})
-    assert camel == snake == dataset(max_assets_per_minute=3)
+                                   "dataset": {"dataset_uuid": DATASET, "max_assets_per_minute": 3,
+                                               "annotation_source": "people"}})
+    assert camel == snake == dataset(max_assets_per_minute=3, annotation_source="people")
 
 
 @pytest.mark.parametrize("fields, message", [
@@ -146,6 +148,11 @@ def test_a_dataset_output_is_also_taken_as_a_dict_in_either_spelling():
     ({"dataset": {"datasetUuid": DATASET, "tags": [""]}}, r"dataset.tags\[0\] is empty"),
     ({"dataset": {"datasetUuid": DATASET, "tags": ["x" * 129]}}, "longer than 128 bytes"),
     ({"dataset": {"datasetUuid": DATASET, "tags": [str(i) for i in range(33)]}}, "at most 32 tags"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": ""}}, "dataset.annotationSource is empty"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "x" * 129}}, "at most 128 characters"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "people/counter"}}, "takes no '/'"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "people\ncounter"}}, "no control characters"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "people\x7fcounter"}}, "no control characters"),
     ({"events": ["prediction.made"]}, "image mode takes prediction.tracked or prediction.selected"),
     ({"batch": {"maxEvents": 2}}, "batch is not taken by a dataset output"),
 ])
@@ -154,6 +161,10 @@ def test_a_dataset_output_the_server_refuses_is_refused(fields: dict, message: s
               "dataset": {"datasetUuid": DATASET}, **fields}
     with pytest.raises(ValidationError, match=message):
         Output.model_validate(output)
+
+
+def test_an_annotation_source_is_counted_in_characters():
+    assert DatasetTarget(dataset_uuid=DATASET, annotation_source="é" * 128).annotation_source == "é" * 128
 
 
 def test_a_dataset_tag_is_counted_in_bytes():

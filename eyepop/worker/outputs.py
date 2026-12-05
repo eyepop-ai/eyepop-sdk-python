@@ -67,6 +67,7 @@ DATASET_IMAGE_EVENTS: tuple[str, ...] = (
 MAX_ASSETS_PER_MINUTE = 6
 MAX_DATASET_TAGS = 32
 MAX_DATASET_TAG_BYTES = 128
+MAX_ANNOTATION_SOURCE_LENGTH = 128
 
 MAX_QUEUE = 100_000
 MAX_BATCH_EVENTS = 1000
@@ -210,8 +211,9 @@ class DatasetTarget(BaseModel):
 
     Each asset is the event's frame (a video or live source's, read from its recording) or the still image,
     with the prediction as an `auto` annotation and `source_metadata` (stream, source, media time,
-    capture time, pop, tags) to query it by. The caller must be allowed to write to the dataset; the
-    server checks that when the source starts. Sent in camelCase (`datasetUuid`, `maxAssetsPerMinute`).
+    capture time, tags) to query it by. The annotation's `source` is `pop:<annotation_source>`, and
+    `pop:inline` without one. The caller must be allowed to write to the dataset; the server checks that
+    when the source starts. Sent in camelCase (`datasetUuid`, `maxAssetsPerMinute`, `annotationSource`).
     """
 
     dataset_uuid: str = Field(description="The dataset to write to.", **_camel("dataset_uuid", "datasetUuid"))
@@ -224,6 +226,12 @@ class DatasetTarget(BaseModel):
         default=None, ge=1, le=MAX_ASSETS_PER_MINUTE,
         description="The most assets the output writes a minute, 1 to 6; 6 when unset. Others are skipped.",
         **_camel("max_assets_per_minute", "maxAssetsPerMinute"))
+    annotation_source: str | None = Field(
+        default=None, max_length=MAX_ANNOTATION_SOURCE_LENGTH,
+        description="The auto-annotator group the assets' annotations land in: their source is "
+                    "pop:<annotation_source>, and pop:inline when unset. At most 128 characters, no '/' and "
+                    "no control characters.",
+        **_camel("annotation_source", "annotationSource"))
 
     @field_validator("dataset_uuid")
     @classmethod
@@ -237,6 +245,19 @@ class DatasetTarget(BaseModel):
     def _mode_is_image(cls, value: str) -> str:
         if value == "video":
             raise ValueError("a dataset output's video mode is not supported yet")
+        return value
+
+    @field_validator("annotation_source")
+    @classmethod
+    def _annotation_source_is_a_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if not value:
+            raise ValueError("dataset.annotationSource is empty")
+        if "/" in value:
+            raise ValueError("dataset.annotationSource takes no '/'")
+        if any(ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in value):
+            raise ValueError("dataset.annotationSource takes no control characters")
         return value
 
     @field_validator("tags")

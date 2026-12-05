@@ -297,8 +297,9 @@ on `job.warnings`.
 
 A `type="dataset"` output writes an asset to a dataset for each event it takes: the event's frame (a
 video or live source's, read from its recording) or the still image, with the prediction as an `auto`
-annotation from `pop:<pop name>`, the output's `partition`, and `source_metadata` (`origin="pipeline"`,
-the stream, source, recording, media time, capture time, pop and the output's `tags`). Each asset's
+annotation from `pop:<annotation_source>` (`pop:inline` when the output sets none), the output's
+`partition`, and `source_metadata` (`origin="pipeline"`, the stream, source, recording, media time, capture
+time and the output's `tags`). Each asset's
 `external_id` is the event's `event_id`, so a retried delivery writes no second asset. The caller must
 be allowed to write to the dataset: the server checks when the source starts and refuses it otherwise.
 Needs a pipeline API or instance with dataset outputs (eyepop-instance ADR-0037, AWSU-316) and a Dataset
@@ -311,22 +312,23 @@ training = Output(
     name="training",
     type="dataset",
     dataset=DatasetTarget(dataset_uuid="your-dataset-uuid", partition="train",
-                          tags=["site:berlin", "camera:gate-1"], max_assets_per_minute=2),
+                          tags=["site:berlin", "camera:gate-1"], max_assets_per_minute=2,
+                          annotation_source="people-counter"),
     events=[OutputEvent.PREDICTION_TRACKED],
 )
 job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[training])
 ```
 
-Name the pop to have its assets annotated `pop:<name>`: `Pop(name="people-counter", components=[...])`
-(at most 128 characters, no `/` and no control characters; `ValidationError` otherwise). An unnamed pop's
-assets are annotated `pop:inline`. Needs eyepop-instance#845 on the server; an unnamed pop is sent as before.
+`annotation_source` names the auto-annotator group the output's annotations land in: they are annotated
+`pop:people-counter` here, and `pop:inline` without it. It is sent as `annotationSource`; when set it must
+be non-empty, at most 128 characters, with no `/` and no control characters (`ValidationError` otherwise).
 
 Which events to take:
 
 | Dataset | `events` | What becomes an asset |
 |---|---|---|
 | Detection (every object's box on the frames where tracks start and end) | `prediction.tracked` | the frame of a prediction that starts or ends a track, with every object on it |
-| Best shot per track | `prediction.selected` | the frame each track's selected prediction is about; where the pipeline records history the frame's other tracked objects come along, otherwise the selected object alone under `pop:<pop name>/selected` |
+| Best shot per track | `prediction.selected` | the frame each track's selected prediction is about; where the pipeline records history the frame's other tracked objects come along, otherwise the selected object alone under `pop:<annotation_source>/selected` |
 
 `prediction.made` is not taken: it would make every frame an asset. On a video or live source the
 output must name `prediction.tracked` or `prediction.selected` in its `events` (`stream.status_changed`

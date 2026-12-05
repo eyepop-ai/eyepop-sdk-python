@@ -229,10 +229,12 @@ from eyepop.worker.outputs import DatasetTarget, Output, OutputEvent
 
 training = Output(name="training", type="dataset",
                   dataset=DatasetTarget(dataset_uuid="your-dataset-uuid", partition="train",
-                                        tags=["site:berlin"]),
+                                        tags=["site:berlin"], annotation_source="people-counter"),
                   events=[OutputEvent.PREDICTION_TRACKED])
 job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[training])
 ```
+
+The annotations' `source` is `pop:<annotation_source>`, here `pop:people-counter`, and `pop:inline` when the output sets no `annotation_source` (at most 128 characters, no `/` and no control characters).
 
 Pick the events by the dataset you want:
 

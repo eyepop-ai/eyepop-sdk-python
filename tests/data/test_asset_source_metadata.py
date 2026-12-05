@@ -12,7 +12,7 @@ from tests.data.base_endpoint_test import BaseEndpointTest
 METADATA = {
     "origin": "pipeline", "stream_id": "gate-1", "stream_name": "Gate 1", "source_id": "s-1",
     "media_id": "v1.abc", "timestamp_ns": 2_000_000_000, "captured_at_ns": 1_764_000_000_000_000_000,
-    "pop": "people", "tags": ["site:berlin"],
+    "tags": ["site:berlin"],
 }
 
 
