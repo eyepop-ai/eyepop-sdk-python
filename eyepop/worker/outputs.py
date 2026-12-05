@@ -4,8 +4,8 @@ Every source can carry `outputs`, a list naming where its results go for as long
 and `events`, the prediction events the caller itself gets back. The wire spells both in camelCase, as
 these models do.
 
-The pipeline API (pipeline mode), and a relayed pipeline on an instance, deliver webhooks only, and only
-the events in `CLOUD_OUTPUT_EVENTS`. An instance's own session routes also deliver MQTT, NATS and, where
+The pipeline API (pipeline mode), and a relayed pipeline on an instance, deliver webhook and dataset
+outputs only, and only the events in `CLOUD_OUTPUT_EVENTS`. An instance's own session routes also deliver MQTT, NATS and, where
 the instance turns on `outputs-allow-stdout`, stdout.
 
 The models refuse what the server refuses, so a mistake fails before the source is sent. The server
@@ -18,7 +18,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 
 
 class OutputEvent(enum.StrEnum):
@@ -44,7 +44,7 @@ PREDICTION_EVENTS: tuple[str, ...] = (
 CLOUD_OUTPUT_EVENTS: tuple[str, ...] = PREDICTION_EVENTS + (OutputEvent.STREAM_STATUS_CHANGED.value,)
 """The events the pipeline API, and a relayed pipeline, deliver to an output."""
 
-CLOUD_OUTPUT_TYPES: tuple[str, ...] = ("webhook",)
+CLOUD_OUTPUT_TYPES: tuple[str, ...] = ("webhook", "dataset")
 """The output types the pipeline API, and a relayed pipeline, deliver."""
 
 
@@ -56,6 +56,18 @@ class OutputFormat(enum.StrEnum):
     ENVELOPE_ONLY = "envelopeOnly"
     CONTENT_ONLY = "contentOnly"
 
+
+DATASET_IMAGE_EVENTS: tuple[str, ...] = (
+    OutputEvent.PREDICTION_TRACKED.value,
+    OutputEvent.PREDICTION_SELECTED.value,
+    OutputEvent.STREAM_STATUS_CHANGED.value,
+)
+"""The events a dataset output in image mode takes. It ignores stream.status_changed."""
+
+MAX_ASSETS_PER_MINUTE = 6
+MAX_DATASET_TAGS = 32
+MAX_DATASET_TAG_BYTES = 128
+MAX_ANNOTATION_SOURCE_LENGTH = 128
 
 MAX_QUEUE = 100_000
 MAX_BATCH_EVENTS = 1000
@@ -140,7 +152,7 @@ class MqttTls(BaseModel):
 
 
 class MqttTarget(BaseModel):
-    """Where an MQTT output publishes. An instance's session routes only: the pipeline API delivers webhooks."""
+    """Where an MQTT output publishes. An instance's session routes only: the pipeline API delivers webhooks and datasets."""
 
     brokerUrl: str = Field(description="The broker's url, such as tcp://broker:1883.")
     clientId: str | None = None
@@ -170,7 +182,7 @@ class MqttTarget(BaseModel):
 
 
 class NatsTarget(BaseModel):
-    """Where a NATS output publishes. An instance's session routes only: the pipeline API delivers webhooks."""
+    """Where a NATS output publishes. An instance's session routes only: the pipeline API delivers webhooks and datasets."""
 
     url: str = Field(description="The server's url, such as nats://nats:4222.")
     subjectPrefix: str | None = None
@@ -187,6 +199,80 @@ class NatsTarget(BaseModel):
     @classmethod
     def _connect_timeout_is_a_duration(cls, value: str | None) -> str | None:
         return _checked_duration(value, "nats.connectTimeout")
+
+
+def _camel(name: str, camel: str) -> Any:
+    """Takes the snake_case name and the wire's camelCase one, and is sent as the latter (with `by_alias`)."""
+    return {"validation_alias": AliasChoices(name, camel), "serialization_alias": camel}
+
+
+class DatasetTarget(BaseModel):
+    """The dataset a dataset output writes to: one asset per event that passes the throttle (ADR-0037).
+
+    Each asset is the event's frame (a video or live source's, read from its recording) or the still image,
+    with the prediction as an `auto` annotation and `source_metadata` (stream, source, media time,
+    capture time, tags) to query it by. The annotation's `source` is `pop:<annotation_source>`, and
+    `pop:inline` without one. The caller must be allowed to write to the dataset; the server checks that
+    when the source starts. Sent in camelCase (`datasetUuid`, `maxAssetsPerMinute`, `annotationSource`).
+    """
+
+    dataset_uuid: str = Field(description="The dataset to write to.", **_camel("dataset_uuid", "datasetUuid"))
+    mode: Literal["image", "video"] = Field(
+        default="image", description="image, one asset per event; video is not supported yet.")
+    partition: str | None = Field(default=None, description="The partition the assets go to, such as train.")
+    tags: list[str] | None = Field(
+        default=None, description="Tags on each asset's source_metadata, at most 32 of 128 bytes each.")
+    max_assets_per_minute: int | None = Field(
+        default=None, ge=1, le=MAX_ASSETS_PER_MINUTE,
+        description="The most assets the output writes a minute, 1 to 6; 6 when unset. Others are skipped.",
+        **_camel("max_assets_per_minute", "maxAssetsPerMinute"))
+    annotation_source: str | None = Field(
+        default=None, max_length=MAX_ANNOTATION_SOURCE_LENGTH,
+        description="The auto-annotator group the assets' annotations land in: their source is "
+                    "pop:<annotation_source>, and pop:inline when unset. At most 128 characters, no '/' and "
+                    "no control characters.",
+        **_camel("annotation_source", "annotationSource"))
+
+    @field_validator("dataset_uuid")
+    @classmethod
+    def _dataset_uuid_is_set(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("dataset.datasetUuid is required")
+        return value
+
+    @field_validator("mode")
+    @classmethod
+    def _mode_is_image(cls, value: str) -> str:
+        if value == "video":
+            raise ValueError("a dataset output's video mode is not supported yet")
+        return value
+
+    @field_validator("annotation_source")
+    @classmethod
+    def _annotation_source_is_a_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if not value:
+            raise ValueError("dataset.annotationSource is empty")
+        if "/" in value:
+            raise ValueError("dataset.annotationSource takes no '/'")
+        if any(ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in value):
+            raise ValueError("dataset.annotationSource takes no control characters")
+        return value
+
+    @field_validator("tags")
+    @classmethod
+    def _tags_in_range(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return value
+        if len(value) > MAX_DATASET_TAGS:
+            raise ValueError(f"dataset.tags takes at most {MAX_DATASET_TAGS} tags")
+        for i, tag in enumerate(value):
+            if not tag.strip():
+                raise ValueError(f"dataset.tags[{i}] is empty")
+            if len(tag.encode()) > MAX_DATASET_TAG_BYTES:
+                raise ValueError(f"dataset.tags[{i}] is longer than {MAX_DATASET_TAG_BYTES} bytes")
+        return value
 
 
 class OutputBatch(BaseModel):
@@ -242,6 +328,12 @@ class Output(BaseModel):
                                      headers={"Authorization": "Bearer ..."}),
                events=[OutputEvent.PREDICTION_SELECTED, OutputEvent.STREAM_STATUS_CHANGED])
 
+    A dataset output, which writes the frames of tracked or selected predictions to a dataset::
+
+        Output(name="ds", type="dataset",
+               dataset=DatasetTarget(dataset_uuid="...", partition="train", tags=["site:berlin"]),
+               events=[OutputEvent.PREDICTION_TRACKED])
+
     Without `events` an output gets `prediction.made` and `stream.status_changed`. `prediction.made`
     already holds every tracked prediction, so naming it with `prediction.tracked` is refused. Delivery
     is at least once and in order per output; each event's `event_id` (the webhook's
@@ -249,8 +341,8 @@ class Output(BaseModel):
     """
 
     name: str = Field(description="The output's name, unique among the source's outputs.")
-    type: Literal["webhook", "mqtt", "nats", "stdout"] = Field(
-        description="webhook everywhere; mqtt, nats and stdout on an instance's session routes only.")
+    type: Literal["webhook", "dataset", "mqtt", "nats", "stdout"] = Field(
+        description="webhook and dataset everywhere; mqtt, nats and stdout on an instance's session routes only.")
     events: list[str] | None = Field(
         default=None, description="The events the output takes; prediction.made and stream.status_changed when unset.")
     format: OutputFormat | None = Field(default=None, description="full (the default), envelopeOnly or contentOnly.")
@@ -260,6 +352,7 @@ class Output(BaseModel):
     webhook: WebhookTarget | None = None
     mqtt: MqttTarget | None = None
     nats: NatsTarget | None = None
+    dataset: DatasetTarget | None = None
     batch: OutputBatch | None = None
     retry: OutputRetry | None = None
 
@@ -286,13 +379,25 @@ class Output(BaseModel):
             raise ValueError("mqtt.brokerUrl is required for an mqtt output")
         if self.type == "nats" and self.nats is None:
             raise ValueError("nats.url is required for a nats output")
+        if self.type == "dataset":
+            if self.dataset is None:
+                raise ValueError("dataset.datasetUuid is required for a dataset output")
+            if self.batch is not None:
+                raise ValueError("batch is not taken by a dataset output")
+            for event in self.events or []:
+                if event.strip() == OutputEvent.PREDICTION_MADE.value:
+                    raise ValueError("not supported: a dataset output in image mode takes prediction.tracked or "
+                                     "prediction.selected")
+                if event.strip() not in DATASET_IMAGE_EVENTS:
+                    raise ValueError(f'a dataset output does not take event "{event}"; allowed: '
+                                     f'{", ".join(DATASET_IMAGE_EVENTS)}')
         if self.batch is not None and self.type not in ("webhook", "stdout"):
             raise ValueError("batch is for webhook and stdout outputs only")
         return self
 
     def wire(self) -> dict[str, Any]:
         """The output as a source's `outputs` carries it."""
-        return self.model_dump(mode="json", exclude_none=True)
+        return self.model_dump(mode="json", exclude_none=True, by_alias=True)
 
 
 def _check_made_and_tracked(events: Sequence[str], at: str) -> None:
@@ -318,11 +423,14 @@ def to_events(events: Iterable[str] | None) -> list[str] | None:
     return [str(event) for event in events]
 
 
-def check_outputs(outputs: Sequence[Output], cloud: bool) -> None:
-    """Refuse outputs the server refuses as a whole.
+def check_outputs(outputs: Sequence[Output], cloud: bool, *, group: bool = False, moving: bool = False) -> None:
+    """Refuse outputs the server refuses as a whole, or for the source they are on.
 
     Two outputs may not share a name. Where the cloud delivers them (the pipeline API, a relayed
-    pipeline), only webhooks and the events in CLOUD_OUTPUT_EVENTS are taken.
+    pipeline), only webhooks, datasets and the events in CLOUD_OUTPUT_EVENTS are taken. A dataset output
+    is not taken on a group, and on a source known to be video or live (`moving`) its `events` must name
+    prediction.tracked or prediction.selected; stream.status_changed alone writes nothing. A url or asset source whose kind the SDK does not
+    know is left to the server.
     """
     names: dict[str, int] = {}
     for i, output in enumerate(outputs):
@@ -330,12 +438,21 @@ def check_outputs(outputs: Sequence[Output], cloud: bool) -> None:
         if name in names:
             raise ValueError(f'outputs[{i}].name "{name}" is also the name of outputs[{names[name]}]')
         names[name] = i
+        if output.type == "dataset":
+            if group:
+                raise ValueError(f'outputs[{i}] "{name}": a dataset output is not supported on a group yet')
+            if moving and not any(event.strip() in (OutputEvent.PREDICTION_TRACKED.value,
+                                                    OutputEvent.PREDICTION_SELECTED.value)
+                                  for event in output.events or []):
+                raise ValueError(f'outputs[{i}] "{name}": a dataset output on a video or live source must name '
+                                 'its events: prediction.tracked for a detection dataset, prediction.selected for '
+                                 'a best shot per track')
         if not cloud:
             continue
         if output.type not in CLOUD_OUTPUT_TYPES:
             raise ValueError(f'outputs[{i}].type "{output.type}" is not delivered here; allowed: '
                              f'{", ".join(CLOUD_OUTPUT_TYPES)} (the pipeline API and a relayed pipeline deliver '
-                             'webhooks only)')
+                             'webhooks and datasets only)')
         for j, event in enumerate(output.events or []):
             if event.strip() not in CLOUD_OUTPUT_EVENTS:
                 raise ValueError(f'outputs[{i}].events[{j}] "{event}" is not delivered here; allowed: '

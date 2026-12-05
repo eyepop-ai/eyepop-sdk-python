@@ -607,6 +607,11 @@ class DataEndpoint(Endpoint):
             include_partitions: list[str] | None = None,
             include_auto_annotates: list[AutoAnnotate] | None = None,
             include_sources: list[str] | None = None,
+            include_tags: list[str] | None = None,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            captured_at_from_ns: int | None = None,
+            captured_at_to_ns: int | None = None,
     ) -> list[Asset]:
         include_partitions_query = ""
         if include_partitions is not None:
@@ -620,6 +625,13 @@ class DataEndpoint(Endpoint):
         if include_sources is not None:
             for include_source in include_sources:
                 include_sources_query += f"include_source={quote_plus(include_source)}&"
+        # The filters on an asset's source_metadata (what a pipeline's dataset output wrote): any of the tags,
+        # the stream, the source, and a capture time from `captured_at_from_ns` up to `captured_at_to_ns`.
+        source_metadata_query = "".join(f"include_tag={quote_plus(tag)}&" for tag in include_tags or [])
+        for name, value in (("stream_id", stream_id), ("source_id", source_id),
+                            ("captured_at_from_ns", captured_at_from_ns), ("captured_at_to_ns", captured_at_to_ns)):
+            if value is not None:
+                source_metadata_query += f"{name}={quote_plus(str(value))}&"
         get_url = "".join([
             f'{await self.data_base_url()}/assets?dataset_uuid={dataset_uuid}&',
             f'dataset_version={dataset_version}&' if dataset_version is not None else '',
@@ -629,6 +641,7 @@ class DataEndpoint(Endpoint):
             f'{include_partitions_query}',
             f'{include_auto_annotates_query}',
             f'{include_sources_query}',
+            source_metadata_query,
         ])
         async with await self.request_with_retry("GET", get_url) as resp:
             return parse_obj_as(list[Asset], await resp.json()) # type: ignore [no-any-return]

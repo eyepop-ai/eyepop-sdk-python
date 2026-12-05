@@ -87,7 +87,7 @@ def test_a_relayed_sources_outputs_follow_the_clouds_rules():
     endpoint = relayed()
     endpoint.backend.accept(WorkerSource(urls=["rtsp://camera/stream"], outputs=[
         Output(name="crm", type="webhook", webhook=WebhookTarget(url=HOOK), events=["stream.status_changed"])]))
-    with pytest.raises(ValueError, match="webhooks only"):
+    with pytest.raises(ValueError, match="webhooks and datasets only"):
         endpoint.backend.accept(WorkerSource(urls=["rtsp://camera/stream"], outputs=[
             Output(name="m", type="mqtt", mqtt=MqttTarget(brokerUrl="tcp://broker:1883"))]))
     with pytest.raises(ValueError, match="is not delivered here"):

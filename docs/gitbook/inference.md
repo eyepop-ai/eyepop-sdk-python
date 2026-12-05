@@ -218,7 +218,40 @@ job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[crm],
                          events=[OutputEvent.PREDICTION_TRACKED, OutputEvent.PREDICTION_SELECTED])
 ```
 
-An output without `events` gets `prediction.made` and `stream.status_changed`; `prediction.made` and `prediction.tracked` do not go together. Pipeline mode delivers webhooks only. A worker session on an instance also delivers MQTT and NATS, on url and asset sources; its uploads take no outputs. See the README's "Source outputs" for every member and rule.
+An output without `events` gets `prediction.made` and `stream.status_changed`; `prediction.made` and `prediction.tracked` do not go together. Pipeline mode delivers webhooks and datasets only. A worker session on an instance also delivers MQTT and NATS, on url and asset sources; its uploads take no outputs. See the README's "Source outputs" for every member and rule.
+
+### Dataset outputs
+
+A `type="dataset"` output writes each event's frame (or the still image) to a dataset, with the prediction as an `auto` annotation and `source_metadata` saying where it came from:
+
+```python
+from eyepop.worker.outputs import DatasetTarget, Output, OutputEvent
+
+training = Output(name="training", type="dataset",
+                  dataset=DatasetTarget(dataset_uuid="your-dataset-uuid", partition="train",
+                                        tags=["site:berlin"], annotation_source="people-counter"),
+                  events=[OutputEvent.PREDICTION_TRACKED])
+job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[training])
+```
+
+The annotations' `source` is `pop:<annotation_source>`, here `pop:people-counter`, and `pop:inline` when the output sets no `annotation_source` (at most 128 characters, no `/` and no control characters).
+
+Pick the events by the dataset you want:
+
+* `prediction.tracked` for a **detection dataset**: the frames where tracks start and end, with every object on them.
+* `prediction.selected` for a **best shot per track**: the frame each track's selected prediction is about.
+
+`prediction.made` is not taken, and a video or live source's dataset output must name `prediction.tracked` or `prediction.selected` in its `events`; a still image needs none and writes one asset. Each output writes at most `max_assets_per_minute` assets a minute, 1 to 6 (6 when unset); events beyond that are skipped, not failed. `mode="video"`, `batch` and a group source are not supported yet. You need write access to the dataset, which the server checks when the source starts.
+
+Every asset carries the output's `tags` in its `source_metadata`, with the stream, source and capture time. Query them with the data endpoint:
+
+```python
+assets = data.list_assets("your-dataset-uuid", include_annotations=True,
+                          inclusion_mode=AssetInclusionMode.all_assets,
+                          include_tags=["site:berlin"], captured_at_from_ns=start_ns)
+```
+
+`list_assets` also filters by `stream_id`, `source_id` and `captured_at_to_ns` (exclusive). Needs a server with dataset outputs (eyepop-instance ADR-0037) and a Dataset API with `source_metadata`.
 
 ### Relayed pipelines
 

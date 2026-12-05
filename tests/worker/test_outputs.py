@@ -11,6 +11,8 @@ from pydantic import ValidationError
 from eyepop import EyePopSdk
 from eyepop.data.types.prediction import Prediction
 from eyepop.worker.outputs import (
+    CLOUD_OUTPUT_TYPES,
+    DatasetTarget,
     MqttTarget,
     Output,
     OutputBatch,
@@ -104,6 +106,73 @@ def test_a_webhook_output_needs_its_webhook_and_batch_is_for_webhook_and_stdout(
     assert Output(name="s", type="stdout", batch=OutputBatch(maxEvents=2)).wire()["batch"] == {"maxEvents": 2}
 
 
+# Dataset outputs (ADR-0037)
+
+DATASET = "4f1c0d1e-0000-4000-8000-000000000001"
+
+
+def dataset(name: str = "ds", events: list[str] | None = None, **target) -> Output:
+    return Output(name=name, type="dataset", dataset=DatasetTarget(dataset_uuid=DATASET, **target),
+                  events=events if events is not None else [OutputEvent.PREDICTION_TRACKED])
+
+
+def test_a_dataset_output_is_sent_in_camel_case():
+    output = dataset(events=["prediction.selected", "stream.status_changed"], partition="train",
+                     tags=["site:berlin"], max_assets_per_minute=2, annotation_source="people-counter")
+    assert output.wire() == {
+        "name": "ds", "type": "dataset", "events": ["prediction.selected", "stream.status_changed"],
+        "dataset": {"datasetUuid": DATASET, "mode": "image", "partition": "train", "tags": ["site:berlin"],
+                    "maxAssetsPerMinute": 2, "annotationSource": "people-counter"},
+    }
+    assert dataset().wire()["dataset"] == {"datasetUuid": DATASET, "mode": "image"}
+    assert "dataset" in CLOUD_OUTPUT_TYPES
+
+
+def test_a_dataset_output_is_also_taken_as_a_dict_in_either_spelling():
+    camel = Output.model_validate({"name": "ds", "type": "dataset", "events": ["prediction.tracked"],
+                                   "dataset": {"datasetUuid": DATASET, "maxAssetsPerMinute": 3,
+                                               "annotationSource": "people"}})
+    snake = Output.model_validate({"name": "ds", "type": "dataset", "events": ["prediction.tracked"],
+                                   "dataset": {"dataset_uuid": DATASET, "max_assets_per_minute": 3,
+                                               "annotation_source": "people"}})
+    assert camel == snake == dataset(max_assets_per_minute=3, annotation_source="people")
+
+
+@pytest.mark.parametrize("fields, message", [
+    ({"dataset": {"datasetUuid": " "}}, "dataset.datasetUuid is required"),
+    ({"dataset": None}, "dataset.datasetUuid is required for a dataset output"),
+    ({"dataset": {"datasetUuid": DATASET, "mode": "video"}}, "video mode is not supported yet"),
+    ({"dataset": {"datasetUuid": DATASET, "mode": "clip"}}, "mode"),
+    ({"dataset": {"datasetUuid": DATASET, "maxAssetsPerMinute": 7}}, "less than or equal to 6"),
+    ({"dataset": {"datasetUuid": DATASET, "maxAssetsPerMinute": 0}}, "greater than or equal to 1"),
+    ({"dataset": {"datasetUuid": DATASET, "tags": [""]}}, r"dataset.tags\[0\] is empty"),
+    ({"dataset": {"datasetUuid": DATASET, "tags": ["x" * 129]}}, "longer than 128 bytes"),
+    ({"dataset": {"datasetUuid": DATASET, "tags": [str(i) for i in range(33)]}}, "at most 32 tags"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": ""}}, "dataset.annotationSource is empty"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "x" * 129}}, "at most 128 characters"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "people/counter"}}, "takes no '/'"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "people\ncounter"}}, "no control characters"),
+    ({"dataset": {"datasetUuid": DATASET, "annotationSource": "people\x7fcounter"}}, "no control characters"),
+    ({"events": ["prediction.made"]}, "image mode takes prediction.tracked or prediction.selected"),
+    ({"batch": {"maxEvents": 2}}, "batch is not taken by a dataset output"),
+])
+def test_a_dataset_output_the_server_refuses_is_refused(fields: dict, message: str):
+    output = {"name": "ds", "type": "dataset", "events": ["prediction.tracked"],
+              "dataset": {"datasetUuid": DATASET}, **fields}
+    with pytest.raises(ValidationError, match=message):
+        Output.model_validate(output)
+
+
+def test_an_annotation_source_is_counted_in_characters():
+    assert DatasetTarget(dataset_uuid=DATASET, annotation_source="é" * 128).annotation_source == "é" * 128
+
+
+def test_a_dataset_tag_is_counted_in_bytes():
+    DatasetTarget(dataset_uuid=DATASET, tags=["é" * 64])
+    with pytest.raises(ValidationError, match="longer than 128 bytes"):
+        DatasetTarget(dataset_uuid=DATASET, tags=["é" * 65])
+
+
 def test_a_go_duration_is_taken_as_go_spells_it():
     for value in ("45m30s", "1.5s", "250ms", "10us", "5µs"):
         assert OutputRetry(giveUpAfter=value).giveUpAfter == value
@@ -171,8 +240,8 @@ async def test_an_upload_and_a_url_carry_outputs_in_pipeline_mode(compute: FakeC
 @pytest.mark.parametrize("source, message", [
     (WorkerSource(urls=["rtsp://c/s"], outputs=[Output(name="m", type="mqtt",
                                                        mqtt=MqttTarget(brokerUrl="tcp://b:1883"))]),
-     "webhooks only"),
-    (WorkerSource(urls=["rtsp://c/s"], outputs=[Output(name="s", type="stdout")]), "webhooks only"),
+     "webhooks and datasets only"),
+    (WorkerSource(urls=["rtsp://c/s"], outputs=[Output(name="s", type="stdout")]), "webhooks and datasets only"),
     (WorkerSource(urls=["rtsp://c/s"], outputs=[webhook(events=["track.started"])]), "is not delivered here"),
     (WorkerSource(urls=["rtsp://c/s"], outputs=[webhook(), webhook()]), "is also the name of outputs[0]"),
     (WorkerSource(urls=["rtsp://c/s"], events=["stream.status_changed"]), "is not a prediction event"),
@@ -188,6 +257,52 @@ async def test_pipeline_mode_refuses_what_the_pipeline_api_refuses(compute: Fake
     endpoint = pipeline_worker(compute)
     with pytest.raises(ValueError, match=message.replace("[", r"\[").replace("]", r"\]")):
         endpoint.backend.accept(source)
+
+
+def video_upload(**options) -> WorkerSource:
+    return WorkerSource(uploads=[_UploadSource(lambda: io.BytesIO(b"x"), "video/mp4")], **options)
+
+
+def image_upload(**options) -> WorkerSource:
+    return WorkerSource(uploads=[_UploadSource(lambda: io.BytesIO(b"x"), "image/jpeg")], **options)
+
+
+@pytest.mark.parametrize("source, message", [
+    (WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(events=[])]), "must name its events"),
+    (WorkerSource(urls=["https://v/a.mp4"], is_live=True, outputs=[dataset(events=[])]), "must name its events"),
+    (video_upload(outputs=[dataset(events=[])]), "must name its events"),
+    (WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(events=["stream.status_changed"])]),
+     "must name its events"),
+    (WorkerSource(urls=["https://i/a.jpg", "https://i/b.jpg"], group=True, outputs=[dataset()]),
+     "not supported on a group yet"),
+    (WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(), dataset()]), "is also the name of outputs[0]"),
+])
+async def test_pipeline_mode_refuses_a_dataset_output_the_source_cannot_take(compute: FakeComputeAPI,
+                                                                             source: WorkerSource, message: str):
+    endpoint = pipeline_worker(compute)
+    with pytest.raises(ValueError, match=message.replace("[", r"\[").replace("]", r"\]")):
+        endpoint.backend.accept(source)
+
+
+async def test_pipeline_mode_takes_a_dataset_output(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    endpoint = pipeline_worker(compute)
+    for source in (
+            WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(events=["prediction.selected"])]),
+            video_upload(outputs=[dataset(), webhook()]),
+            # A still image needs no events, and a url whose kind only the server finds out is left to it.
+            image_upload(outputs=[dataset(events=[])]),
+            WorkerSource(urls=["https://i/a.jpg"], outputs=[dataset(events=[])]),
+            WorkerSource(asset_uuid="a", outputs=[dataset(events=[])]),
+    ):
+        endpoint.backend.accept(source)
+    async with endpoint:
+        job = await endpoint.load_from("https://videos.example/a.mp4", outputs=[dataset(tags=["site:berlin"])])
+        while await job.predict() is not None:
+            pass
+    assert pipeline.sockets[0].sources[0]["outputs"] == [{
+        "name": "ds", "type": "dataset", "events": ["prediction.tracked"],
+        "dataset": {"datasetUuid": DATASET, "mode": "image", "tags": ["site:berlin"]},
+    }]
 
 
 async def test_a_video_upload_may_ask_for_tracked_predictions_only(compute: FakeComputeAPI):
@@ -254,6 +369,21 @@ class TestSessionOutputs(BaseEndpointTest):
         ):
             with self.assertRaisesRegex(ValueError, "not taken for an upload on an instance session"):
                 endpoint.backend.accept(source)
+
+    def test_an_instance_session_takes_a_dataset_output_on_a_url_but_not_a_group(self):
+        endpoint = EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
+                                          pop_id=self.test_eyepop_pop_id, is_pipeline_mode=False)
+        endpoint.backend.accept(WorkerSource(urls=[self.test_url], outputs=[dataset()]))
+        with self.assertRaisesRegex(ValueError, "must name its events"):
+            endpoint.backend.accept(WorkerSource(urls=[self.test_url], outputs=[dataset(events=[])]))
+        with self.assertRaisesRegex(ValueError, "must name its events"):
+            endpoint.backend.accept(WorkerSource(urls=[self.test_url],
+                                                 outputs=[dataset(events=["stream.status_changed"])]))
+        endpoint.backend.accept(WorkerSource(urls=[self.test_url], outputs=[
+            dataset(events=["stream.status_changed", "prediction.selected"])]))
+        with self.assertRaisesRegex(ValueError, "not supported on a group yet"):
+            endpoint.backend.accept(WorkerSource(urls=["https://i/a.jpg", "https://i/b.jpg"], group=True,
+                                                 outputs=[dataset()]))
 
     def test_an_instance_session_takes_mqtt_and_nats_outputs(self):
         endpoint = EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
