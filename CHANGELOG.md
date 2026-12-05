@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Dataset outputs** (AIW-211, eyepop-instance ADR-0037): `Output(type="dataset", dataset=DatasetTarget(...))` writes an asset to a dataset for each event it takes, the event's frame or the still image with the prediction as an `auto` annotation, the output's `partition`, and `source_metadata`. `DatasetTarget` takes `dataset_uuid`, `mode` (`"image"`, the default; `"video"` raises `ValidationError`, not supported yet), `partition`, `tags` (at most 32 of 128 bytes) and `max_assets_per_minute` (1 to 6, 6 when unset), and is sent in camelCase. A dataset output takes `prediction.tracked` (a detection dataset) and/or `prediction.selected` (a best shot per track), not `prediction.made`, and no `batch`; on a live source or a video upload it must name its `events`, and a group takes none. Pipeline mode and a relayed pipeline now deliver `dataset` outputs as well as webhooks (`CLOUD_OUTPUT_TYPES`). Needs servers with AWSU-316 (eyepop-instance, pipeline API) and MTC-303 (Dataset API).
+- **`AssetSourceMetadata`** on `Asset` and `AssetImport` (`source_metadata`): where an asset came from, such as a pipeline's stream, source, recording, media and capture time, pop and tags. `list_assets` (async and sync) filters by `include_tags` (any of them), `stream_id`, `source_id`, `captured_at_from_ns` (inclusive) and `captured_at_to_ns` (exclusive). Needs a Dataset API with MTC-303.
+
+### Removed
+
+- **`dataset_uuid=` on `EyePopSdk.worker`, `async_worker`, `sync_worker` and `WorkerEndpoint`**, and the `datasetUuid` a worker session's `POST /pipelines` sent. It was never published: pipeline mode already refused it, and the session's dataset ingester is gone (AIW-210). Use a dataset output instead. `examples/pop_demo.py` loses `--dataset-uuid`. The data endpoint's `dataset_uuid` arguments are unchanged.
+
 ## [4.5.0] - 2026-12-02
 
 ### Added

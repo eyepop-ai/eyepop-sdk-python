@@ -684,7 +684,7 @@ class PipelineBackend(WorkerBackend):
         if source.events is not None:
             check_caller_events(source.events, source.still())
         if source.outputs:
-            check_outputs(source.outputs, cloud=True)
+            check_outputs(source.outputs, cloud=True, group=source.group, moving=source.moving())
         options = {
             'video_mode': None if _takes_video_mode(source) else source.video_mode,
             'rtsp_force_non_compliant_url': source.rtsp_force_non_compliant_url,

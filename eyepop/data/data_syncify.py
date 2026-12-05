@@ -338,6 +338,11 @@ class SyncDataEndpoint(SyncEndpoint):
             include_partitions: list[str] | None = None,
             include_auto_annotates: list[AutoAnnotate] | None = None,
             include_sources: list[str] | None = None,
+            include_tags: list[str] | None = None,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            captured_at_from_ns: int | None = None,
+            captured_at_to_ns: int | None = None,
     ) -> List[Asset]:
         return run_coro_thread_save( # type: ignore [no-any-return]
             self.event_loop,
@@ -350,6 +355,11 @@ class SyncDataEndpoint(SyncEndpoint):
                 include_partitions=include_partitions,
                 include_auto_annotates=include_auto_annotates,
                 include_sources=include_sources,
+                include_tags=include_tags,
+                stream_id=stream_id,
+                source_id=source_id,
+                captured_at_from_ns=captured_at_from_ns,
+                captured_at_to_ns=captured_at_to_ns,
             )
         )
 

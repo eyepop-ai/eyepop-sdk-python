@@ -402,8 +402,6 @@ class SessionBackend(WorkerBackend):
             "logging": ["out_meta"],
             "videoOutput": "no_output",
         }
-        if self.endpoint.dataset_uuid is not None:
-            body["datasetUuid"] = self.endpoint.dataset_uuid
         if self.relay:
             # ADR-0034 (relayed ad-hoc pipelines): the instance runs the pop in the cloud
             body["relay"] = True
@@ -645,7 +643,7 @@ class SessionBackend(WorkerBackend):
         if source.events is not None:
             check_caller_events(source.events, source.still())
         if source.outputs:
-            check_outputs(source.outputs, cloud=self.relay)
+            check_outputs(source.outputs, cloud=self.relay, group=source.group, moving=source.moving())
         if self.relay:
             if self.endpoint.pop is None:
                 raise ValueError(_RELAY_NEEDS_A_POP)

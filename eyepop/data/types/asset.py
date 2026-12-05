@@ -56,6 +56,27 @@ class Roi(BaseModel):
     time_span: TimeSpan | None = None
 
 
+class AssetSourceMetadata(BaseModel):
+    """Where an asset came from, when something other than an upload wrote it, such as a dataset output.
+
+    A pipeline's dataset output (eyepop-instance ADR-0037) sets `origin` to "pipeline" and fills in the
+    stream, source, recording and times of the frame, the pop that annotated it and the output's tags.
+    `list_assets` filters by tags, stream, source and capture time.
+    """
+
+    origin: str
+    stream_id: str | None = None
+    stream_name: str | None = None
+    source_id: str | None = None
+    media_id: str | None = None
+    timestamp_ns: int | None = None
+    """The frame's media time, in nanoseconds."""
+    captured_at_ns: int | None = None
+    """The wall-clock time the frame was captured, in nanoseconds since the epoch, when the source has one."""
+    pop: str | None = None
+    tags: list[str] = []
+
+
 class Asset(BaseModel):
     uuid: str
     created_at: datetime | None = None
@@ -77,6 +98,7 @@ class Asset(BaseModel):
     rois: list[Roi] = []
     dataset_uuid: str | None = None
     account_uuid: str | None = None
+    source_metadata: AssetSourceMetadata | None = None
 
     model_config = ConfigDict(
         protected_namespaces=("pydantic_do_not_prevent_model_prefix_",)
@@ -105,3 +127,4 @@ class AssetImport(BaseModel):
     external_id: str | None = None
     annotations: list[AssetAnnotationImport] | None = None
     ground_truth: Prediction | None = None
+    source_metadata: AssetSourceMetadata | None = None

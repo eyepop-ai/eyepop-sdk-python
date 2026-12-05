@@ -113,6 +113,15 @@ class WorkerSource:
         """Whether the source runs until it is stopped rather than to an end of its own."""
         return bool(self.is_live) or any(url.startswith(('rtsp://', 'rtmp://')) for url in self.urls)
 
+    def moving(self) -> bool:
+        """Whether the source is known to be video or live: a live source, or a video upload.
+
+        A url or an asset that is not live may be either, which only the server finds out.
+        """
+        if self.live():
+            return True
+        return len(self.uploads) == 1 and (self.uploads[0].mime_type or '').startswith('video/')
+
 
 class WorkerJob(Job):
     """A job submitted to an EyePop.ai WorkerEndpoint, run by the endpoint's backend."""

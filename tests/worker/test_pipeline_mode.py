@@ -187,12 +187,18 @@ def test_the_argument_wins_over_the_environment(monkeypatch: pytest.MonkeyPatch)
 
 @pytest.mark.parametrize("option", [
     {"pop_id": "a-named-pop"}, {"session_uuid": "a-session"}, {"pipeline_image": "an-image"},
-    {"pipeline_version": "4.8.0"}, {"session_name": "a-name"}, {"dataset_uuid": "a-dataset"},
+    {"pipeline_version": "4.8.0"}, {"session_name": "a-name"},
     {"secret_key": "a secret key"}, {"job_queue_length": 257},
 ])
 def test_pipeline_mode_refuses_what_only_a_worker_session_has(option: dict):
     with pytest.raises(ValueError):
         EyePopSdk.async_worker(is_pipeline_mode=True, api_key="k", **option)
+
+
+@pytest.mark.parametrize("is_pipeline_mode", [True, False])
+def test_a_worker_takes_no_dataset_uuid_a_dataset_output_does(is_pipeline_mode: bool):
+    with pytest.raises(TypeError, match="dataset_uuid"):
+        EyePopSdk.async_worker(is_pipeline_mode=is_pipeline_mode, api_key="k", dataset_uuid="a-dataset")  # pyright: ignore[reportCallIssue]
 
 
 def test_pipeline_mode_refuses_a_session_named_by_the_environment(monkeypatch: pytest.MonkeyPatch):

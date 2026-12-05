@@ -281,8 +281,8 @@ same on every retry and in every output, so a receiver de-duplicates by it.
 
 | Where | Outputs it takes |
 |---|---|
-| Pipeline mode | `type="webhook"` only, and only the four events above, on every upload and load method. |
-| A worker session on an instance | `webhook`, `mqtt` (`MqttTarget`), `nats` (`NatsTarget`), and `stdout` where the instance turns on `outputs-allow-stdout`, on `load_from`, `load_from_group` and `load_asset`. An instance's upload route has no source definition, so `upload*` with `outputs` or `events` raises `ValueError`. |
+| Pipeline mode | `type="webhook"` and `type="dataset"` only, and only the four events above, on every upload and load method. |
+| A worker session on an instance | `webhook`, `dataset`, `mqtt` (`MqttTarget`), `nats` (`NatsTarget`), and `stdout` where the instance turns on `outputs-allow-stdout`, on `load_from`, `load_from_group` and `load_asset`. An instance's upload route has no source definition, so `upload*` with `outputs` or `events` raises `ValueError`. |
 | A relayed pipeline (`relay=True`) | As pipeline mode: the cloud delivers them. |
 
 The SDK raises `ValueError` (a pydantic `ValidationError` for a model) for what the server refuses:
@@ -292,6 +292,67 @@ above 1 h, two outputs with one name, and, where the cloud delivers, any other t
 also refuses a webhook whose host is not public, unless it turns on `outputs-allow-private-targets`.
 While a source runs in pipeline mode, the socket's `output_failing` and `output_dropped` warnings land
 on `job.warnings`.
+
+### Dataset outputs: frames and their predictions into a dataset
+
+A `type="dataset"` output writes an asset to a dataset for each event it takes: the event's frame (a
+video or live source's, read from its recording) or the still image, with the prediction as an `auto`
+annotation from `pop:<pop name>`, the output's `partition`, and `source_metadata` (`origin="pipeline"`,
+the stream, source, recording, media time, capture time, pop and the output's `tags`). Each asset's
+`external_id` is the event's `event_id`, so a retried delivery writes no second asset. The caller must
+be allowed to write to the dataset: the server checks when the source starts and refuses it otherwise.
+Needs a pipeline API or instance with dataset outputs (eyepop-instance ADR-0037, AWSU-316) and a Dataset
+API with `source_metadata` (MTC-303).
+
+```python
+from eyepop.worker.outputs import DatasetTarget, Output, OutputEvent
+
+training = Output(
+    name="training",
+    type="dataset",
+    dataset=DatasetTarget(dataset_uuid="your-dataset-uuid", partition="train",
+                          tags=["site:berlin", "camera:gate-1"], max_assets_per_minute=2),
+    events=[OutputEvent.PREDICTION_TRACKED],
+)
+job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[training])
+```
+
+Which events to take:
+
+| Dataset | `events` | What becomes an asset |
+|---|---|---|
+| Detection (every object's box on the frames where tracks start and end) | `prediction.tracked` | the frame of a prediction that starts or ends a track, with every object on it |
+| Best shot per track | `prediction.selected` | the frame each track's selected prediction is about; where the pipeline records history the frame's other tracked objects come along, otherwise the selected object alone under `pop:<pop name>/selected` |
+
+`prediction.made` is not taken: it would make every frame an asset. On a video or live source the
+output must name its `events`; a still image (an image upload) needs none and writes one asset.
+`stream.status_changed` is taken and ignored.
+
+Each output writes at most `max_assets_per_minute` assets a minute, 1 to 6 (6 when unset), with a burst
+of the same size: an event beyond that is skipped, counted as `output_throttled`, and is not a failure.
+A frame the recording no longer holds is dropped as `output_dropped`. On a video or live source the
+output turns the source's recording on, kept for at least 10 minutes.
+
+The SDK raises `ValueError` (a `ValidationError` for the model) for what the server refuses: an empty
+`dataset_uuid`, `mode="video"` (not supported yet), `max_assets_per_minute` outside 1 to 6, more than 32
+tags or a tag that is empty or over 128 bytes, `prediction.made`, a `batch`, a dataset output on a group,
+and a dataset output without `events` on a live source or a video upload. The model also takes the wire's
+camelCase (`{"datasetUuid": ..., "maxAssetsPerMinute": ...}`) in a dict.
+
+Query what a pipeline wrote with the data endpoint's `list_assets`, by tag (any of `include_tags`), stream,
+source and capture time (`captured_at_from_ns` inclusive, `captured_at_to_ns` exclusive, nanoseconds
+since the epoch); each asset's `source_metadata` says where it came from:
+
+```python
+from eyepop.data.data_types import AssetInclusionMode
+
+async with EyePopSdk.async_data() as data:
+    assets = await data.list_assets("your-dataset-uuid", include_annotations=True,
+                                    inclusion_mode=AssetInclusionMode.all_assets,
+                                    include_tags=["site:berlin"])
+    for asset in assets:
+        print(asset.uuid, asset.source_metadata.source_id if asset.source_metadata else None)
+```
 
 ### Relayed pipelines: an on-premise instance runs the pop in the cloud
 
@@ -326,7 +387,7 @@ with EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop) as endpoint:
 A worker endpoint runs its jobs on the pipeline API by default, not on a worker session. Pass
 `is_pipeline_mode=False`, or set `EYEPOP_PIPELINE_MODE=false`, to use a worker session, which is deprecated and warns with a `DeprecationWarning`; the argument
 wins over the environment. Code that names a session (a `pop_id` other than `"transient"`, `session_uuid`,
-`session_name`, `pipeline_image`, `pipeline_version`, `dataset_uuid`, or `EYEPOP_SESSION_UUID` in the
+`session_name`, `pipeline_image`, `pipeline_version`, or `EYEPOP_SESSION_UUID` in the
 environment) raises `ValueError` in pipeline mode and needs the opt-out. Pass `pop=` (or call `set_pop()` before the first job): a job with no pop
 raises `ValueError`, since a pipeline with no pop runs nothing.
 
@@ -393,7 +454,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `load_from`, `load_from_group`, `load_asset` | Supported. An `rtsp://` or `rtmp://` url is live. |
 | `params`, `roi`, `camera`, `fps` | Supported. |
 | `target_resolution` | Sent with `setSource` as `targetResolution`. Needs a worker with eyepop-pipeline target resolution (AIW-190); an older one ignores it. |
-| `outputs`, `events` | Sent with `setSource` (the combined upload's header too). Webhook outputs only, and only `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed`: anything else raises `ValueError` at submission. Needs eyepop-worker 4.26.2 or later. |
+| `outputs`, `events` | Sent with `setSource` (the combined upload's header too). Webhook and dataset outputs only, and only `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed`: anything else raises `ValueError` at submission. Needs eyepop-worker 4.26.2 or later. |
 | `motion_detect` | Sent with `setSource` (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`). Needs a pipeline API on eyepop-worker 4.15.0 or later. A group takes none: `ValueError` at submission. |
 | `video_mode` | Sent with a single upload (`upload`, `upload_stream`); unset, a video upload that is not live is buffered. Needs eyepop-worker 4.15.0 or later. Not sent for any other source; a warning names it once per endpoint. |
 | `media_cache_seconds`, `media_cache_reencode` | Sent with `setSource`; a source that records gets its `media_id` from its `start`. A group takes neither: `ValueError` at submission. |
@@ -403,7 +464,6 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `pipeline_get/post/patch/delete`, `dev_mode_base_url`, `dev_mode_pipeline_base_url` | Raise `NotImplementedError`: there is no worker session. |
 | `api_key`, `access_token` | An API key is exchanged at the compute API and never sent to the pipeline API; an access token is sent as given. |
 | a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version` | Raise `ValueError` at construction. |
-| `dataset_uuid` | Raises `ValueError` at construction until the pipeline API writes to datasets (AWSU-316). |
 | Prediction version | The pipeline API's own (V3); none is sent. |
 
 **Errors.** A source that ends with an error raises `PipelineSourceException` (a `ValueError`) from

@@ -631,7 +631,6 @@ parser.add_argument('-sl', '--single-label', required=False, type=str, help="Sin
 parser.add_argument('-pr', '--prompt', required=False, type=str, help="Prompt to pass as parameter", action="append")
 parser.add_argument('-v', '--visualize', required=False, help="show rendered output", default=False, action="store_true")
 parser.add_argument('-o', '--output', required=False, help="print results to stdout", default=False, action="store_true")
-parser.add_argument('-ds', '--dataset-uuid', required=False, type=str, help="Ingest all assets into a dataset uuid", default=None)
 parser.add_argument('-tk', '--top-k', required=False, type=int, help="For --model-uuid and -model-alias apply this top-k filter", default=None)
 parser.add_argument('-ct', '--confidence-threshold', required=False, type=float, help="For --model-uuid and -model-alias apply this confidence threshold filter", default=None)
 parser.add_argument('--fps', required=False, type=str, help="For --model-uuid and -model-alias apply this target fps - e.g. 15/1", default=None)
@@ -904,7 +903,7 @@ async def main(args) -> tuple[dict[str, Any] | None, str | None, WorldPointColle
         if params:
             print("Params:", TypeAdapter(list[ComponentParams]).dump_json(params, exclude_none=True, indent=2).decode("utf-8"))
 
-    async with EyePopSdk.async_worker(dataset_uuid=args.dataset_uuid, session_uuid=args.session, is_pipeline_mode=False) as endpoint:
+    async with EyePopSdk.async_worker(session_uuid=args.session, is_pipeline_mode=False) as endpoint:
         if pop:
             await endpoint.set_pop(pop)
 
