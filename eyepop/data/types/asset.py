@@ -60,8 +60,9 @@ class AssetSourceMetadata(BaseModel):
     """Where an asset came from, when something other than an upload wrote it, such as a dataset output.
 
     A pipeline's dataset output (eyepop-instance ADR-0037) sets `origin` to "pipeline" and fills in the
-    stream, source, recording and times of the frame and the output's tags. The annotation's `source`
-    (`pop:<annotationSource>`) names the output that wrote it.
+    stream, source, recording and times of the frame and the output's tags. The annotation's `source` names
+    the auto-annotator group it lands in: `pop:<annotation_source>`, a label several outputs may share, or
+    `pop:inline` when the output sets none.
     `list_assets` filters by tags, stream, source and capture time.
     """
 
