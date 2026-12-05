@@ -325,7 +325,8 @@ Which events to take:
 | Best shot per track | `prediction.selected` | the frame each track's selected prediction is about; where the pipeline records history the frame's other tracked objects come along, otherwise the selected object alone under `pop:<pop name>/selected` |
 
 `prediction.made` is not taken: it would make every frame an asset. On a video or live source the
-output must name its `events`; a still image (an image upload) needs none and writes one asset.
+output must name `prediction.tracked` or `prediction.selected` in its `events` (`stream.status_changed`
+alone is refused, as no `events` is); a still image (an image upload) needs none and writes one asset.
 `stream.status_changed` is taken and ignored.
 
 Each output writes at most `max_assets_per_minute` assets a minute, 1 to 6 (6 when unset), with a burst
@@ -336,7 +337,7 @@ output turns the source's recording on, kept for at least 10 minutes.
 The SDK raises `ValueError` (a `ValidationError` for the model) for what the server refuses: an empty
 `dataset_uuid`, `mode="video"` (not supported yet), `max_assets_per_minute` outside 1 to 6, more than 32
 tags or a tag that is empty or over 128 bytes, `prediction.made`, a `batch`, a dataset output on a group,
-and a dataset output without `events` on a live source or a video upload. The model also takes the wire's
+and a dataset output on a live source or a video upload whose `events` name neither `prediction.tracked` nor `prediction.selected`. The model also takes the wire's
 camelCase (`{"datasetUuid": ..., "maxAssetsPerMinute": ...}`) in a dict.
 
 Query what a pipeline wrote with the data endpoint's `list_assets`, by tag (any of `include_tags`), stream,

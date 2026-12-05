@@ -407,8 +407,8 @@ def check_outputs(outputs: Sequence[Output], cloud: bool, *, group: bool = False
 
     Two outputs may not share a name. Where the cloud delivers them (the pipeline API, a relayed
     pipeline), only webhooks, datasets and the events in CLOUD_OUTPUT_EVENTS are taken. A dataset output
-    is not taken on a group, and on a source known to be video or live (`moving`) it must name its
-    `events`: every frame would be an asset otherwise. A url or asset source whose kind the SDK does not
+    is not taken on a group, and on a source known to be video or live (`moving`) its `events` must name
+    prediction.tracked or prediction.selected; stream.status_changed alone writes nothing. A url or asset source whose kind the SDK does not
     know is left to the server.
     """
     names: dict[str, int] = {}
@@ -420,7 +420,9 @@ def check_outputs(outputs: Sequence[Output], cloud: bool, *, group: bool = False
         if output.type == "dataset":
             if group:
                 raise ValueError(f'outputs[{i}] "{name}": a dataset output is not supported on a group yet')
-            if moving and not output.events:
+            if moving and not any(event.strip() in (OutputEvent.PREDICTION_TRACKED.value,
+                                                    OutputEvent.PREDICTION_SELECTED.value)
+                                  for event in output.events or []):
                 raise ValueError(f'outputs[{i}] "{name}": a dataset output on a video or live source must name '
                                  'its events: prediction.tracked for a detection dataset, prediction.selected for '
                                  'a best shot per track')

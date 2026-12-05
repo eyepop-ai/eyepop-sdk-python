@@ -239,7 +239,7 @@ Pick the events by the dataset you want:
 * `prediction.tracked` for a **detection dataset**: the frames where tracks start and end, with every object on them.
 * `prediction.selected` for a **best shot per track**: the frame each track's selected prediction is about.
 
-`prediction.made` is not taken, and a video or live source's dataset output must name its `events`; a still image needs none and writes one asset. Each output writes at most `max_assets_per_minute` assets a minute, 1 to 6 (6 when unset); events beyond that are skipped, not failed. `mode="video"`, `batch` and a group source are not supported yet. You need write access to the dataset, which the server checks when the source starts.
+`prediction.made` is not taken, and a video or live source's dataset output must name `prediction.tracked` or `prediction.selected` in its `events`; a still image needs none and writes one asset. Each output writes at most `max_assets_per_minute` assets a minute, 1 to 6 (6 when unset); events beyond that are skipped, not failed. `mode="video"`, `batch` and a group source are not supported yet. You need write access to the dataset, which the server checks when the source starts.
 
 Every asset carries the output's `tags` in its `source_metadata`, with the stream, source and capture time. Query them with the data endpoint:
 

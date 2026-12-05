@@ -260,6 +260,8 @@ def image_upload(**options) -> WorkerSource:
     (WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(events=[])]), "must name its events"),
     (WorkerSource(urls=["https://v/a.mp4"], is_live=True, outputs=[dataset(events=[])]), "must name its events"),
     (video_upload(outputs=[dataset(events=[])]), "must name its events"),
+    (WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(events=["stream.status_changed"])]),
+     "must name its events"),
     (WorkerSource(urls=["https://i/a.jpg", "https://i/b.jpg"], group=True, outputs=[dataset()]),
      "not supported on a group yet"),
     (WorkerSource(urls=["rtsp://c/s"], outputs=[dataset(), dataset()]), "is also the name of outputs[0]"),
@@ -363,6 +365,11 @@ class TestSessionOutputs(BaseEndpointTest):
         endpoint.backend.accept(WorkerSource(urls=[self.test_url], outputs=[dataset()]))
         with self.assertRaisesRegex(ValueError, "must name its events"):
             endpoint.backend.accept(WorkerSource(urls=[self.test_url], outputs=[dataset(events=[])]))
+        with self.assertRaisesRegex(ValueError, "must name its events"):
+            endpoint.backend.accept(WorkerSource(urls=[self.test_url],
+                                                 outputs=[dataset(events=["stream.status_changed"])]))
+        endpoint.backend.accept(WorkerSource(urls=[self.test_url], outputs=[
+            dataset(events=["stream.status_changed", "prediction.selected"])]))
         with self.assertRaisesRegex(ValueError, "not supported on a group yet"):
             endpoint.backend.accept(WorkerSource(urls=["https://i/a.jpg", "https://i/b.jpg"], group=True,
                                                  outputs=[dataset()]))
