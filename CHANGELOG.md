@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Pop` rejected 10 of the 12 builtin pops** (#241). The builtin pops carry the legacy `tracing` component, which the worker reads as a tracking component. `Pop` now accepts it as `TracingComponent`, a `TrackingComponent` that keeps its `tracing` spelling when sent back, and `PopComponentType.TRACING` is back.
+- **`PopForwardOperator.type` is optional**, as it is on the worker, which forwards the full frame when it is unset. The builtin pops send an operator with only `includeClasses`.
+
 ## [4.5.0] - 2026-12-02
 
 ### Added
