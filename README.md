@@ -317,6 +317,10 @@ training = Output(
 job = endpoint.load_from("rtsp://camera.example.com/stream1", outputs=[training])
 ```
 
+Name the pop to have its assets annotated `pop:<name>`: `Pop(name="people-counter", components=[...])`
+(at most 128 characters, no `/` and no control characters; `ValidationError` otherwise). An unnamed pop's
+assets are annotated `pop:inline`. Needs eyepop-instance#845 on the server; an unnamed pop is sent as before.
+
 Which events to take:
 
 | Dataset | `events` | What becomes an asset |

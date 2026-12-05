@@ -2,7 +2,15 @@ import enum
 import math
 from typing import Annotated, Any, List, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from eyepop.data.types.asset import Area
 from eyepop.worker.camera import Camera
@@ -341,6 +349,9 @@ class PopDepthMap(BaseModel):
         return self
 
 
+POP_NAME_MAX_LENGTH = 128
+
+
 class Pop(BaseModel):
     """A Pop: the components to run and how to run them."""
 
@@ -348,7 +359,30 @@ class Pop(BaseModel):
     postTransform: str | None = None
     defaults: SourceDefaults | None = None
     depthMap: PopDepthMap | None = None
+    name: str | None = Field(
+        default=None, max_length=POP_NAME_MAX_LENGTH,
+        description="The pop's name, or the alias its caller knows it by: a dataset output annotates its assets "
+                    "pop:<name> (pop:inline without one). At most 128 characters, no '/' and no control characters.")
     model_config = ConfigDict(extra='forbid')
+
+    @field_validator('name')
+    @classmethod
+    def _name_is_a_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if '/' in value:
+            raise ValueError("a pop's name takes no '/'")
+        if any(ord(c) < 0x20 or 0x7f <= ord(c) < 0xa0 for c in value):
+            raise ValueError("a pop's name takes no control characters")
+        return value
+
+    @model_serializer(mode='wrap')
+    def _without_an_unset_name(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # An unnamed pop is sent as before, so a server without pop names (eyepop-instance#845) takes it.
+        data = handler(self)
+        if data.get('name') is None:
+            data.pop('name', None)
+        return data
 
     def selects(self) -> bool:
         """Whether any forward of this Pop is a select_crop or select_full."""
