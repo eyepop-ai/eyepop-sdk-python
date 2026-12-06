@@ -75,7 +75,6 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             stop_jobs: bool,
             job_queue_length: int,
             request_tracer_max_buffer: int,
-            dataset_uuid: str | None = None,
             pipeline_image: str | None = None,
             pipeline_version: str | None = None,
             session_name: str | None = None,
@@ -97,7 +96,6 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
                 pipeline_image=pipeline_image,
                 pipeline_version=pipeline_version,
                 session_name=session_name,
-                dataset_uuid=dataset_uuid,
             )
             if job_queue_length > MAX_OPEN_SOURCES:
                 raise ValueError(
@@ -119,7 +117,6 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         self.pop_id = pop_id
         self.auto_start = auto_start
         self.stop_jobs = stop_jobs
-        self.dataset_uuid = dataset_uuid
         self.pop = pop if isinstance(pop, Pop) else Pop(**pop) if pop is not None else None
         if self.compute_ctx:
             # The environment is read only when no account is named, so a deprecated
@@ -542,9 +539,6 @@ def _refuse_session_options(**options: Any):
     named = [name for name, value in options.items() if value]
     if not named:
         return
-    if named == ['dataset_uuid']:
-        raise ValueError("pipeline mode does not write predictions to a dataset yet (AWSU-316); "
-                         "it takes no dataset_uuid")
     if named == ['secret_key']:
         raise ValueError("pipeline mode takes an API key or a user access token, not a secret key")
     raise ValueError(f"pipeline mode runs no worker session; it takes no {', '.join(named)}. "

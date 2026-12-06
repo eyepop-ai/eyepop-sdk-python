@@ -68,7 +68,7 @@ async with EyePopSdk.async_worker(pop=pop) as endpoint:
     result = await job.predict()
 ```
 
-Worker endpoints run in **pipeline mode** by default: jobs go to the pipeline API, and you pass `pop=`. Session-only options (a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version`, `dataset_uuid`, `EYEPOP_SESSION_UUID`, `job_queue_length` above 256) raise `ValueError`. For those, pass `is_pipeline_mode=False` or set `EYEPOP_PIPELINE_MODE=false`; a worker session is deprecated and warns with a `DeprecationWarning`, so prefer pipeline mode.
+Worker endpoints run in **pipeline mode** by default: jobs go to the pipeline API, and you pass `pop=`. Session-only options (a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version`, `EYEPOP_SESSION_UUID`, `job_queue_length` above 256) raise `ValueError`. For those, pass `is_pipeline_mode=False` or set `EYEPOP_PIPELINE_MODE=false`; a worker session is deprecated and warns with a `DeprecationWarning`, so prefer pipeline mode.
 
 Every upload and load method takes `outputs=[Output(...)]` (webhooks beside the results; `eyepop.worker.outputs`) and `events=[...]` (which prediction events `predict()` returns). Pipeline mode takes webhook outputs only; a worker session on an instance takes them on url and asset sources only. `relay=True` with `is_local_mode=True` makes an on-premise instance (one without a fixed pop) run the pop in the cloud; predictions are version 4 and a caught-up backlog's carry `"backlog": true`.
 

@@ -187,7 +187,7 @@ def test_the_argument_wins_over_the_environment(monkeypatch: pytest.MonkeyPatch)
 
 @pytest.mark.parametrize("option", [
     {"pop_id": "a-named-pop"}, {"session_uuid": "a-session"}, {"pipeline_image": "an-image"},
-    {"pipeline_version": "4.8.0"}, {"session_name": "a-name"}, {"dataset_uuid": "a-dataset"},
+    {"pipeline_version": "4.8.0"}, {"session_name": "a-name"},
     {"secret_key": "a secret key"}, {"job_queue_length": 257},
 ])
 def test_pipeline_mode_refuses_what_only_a_worker_session_has(option: dict):
@@ -1341,3 +1341,10 @@ def test_only_a_single_live_upload_takes_real_time():
 def test_the_relay_stream_says_it_is_real_time():
     from eyepop.relay import RtspRelayStream
     assert RtspRelayStream.real_time is True
+
+
+@pytest.mark.parametrize("is_pipeline_mode", [True, False])
+def test_a_worker_endpoint_takes_no_dataset_uuid(is_pipeline_mode: bool):
+    # SDK-35: never officially supported, and a worker session's datasetUuid wrote nothing
+    with pytest.raises(TypeError, match="dataset_uuid"):
+        EyePopSdk.async_worker(is_pipeline_mode=is_pipeline_mode, api_key="k", dataset_uuid="a-dataset")  # pyright: ignore[reportCallIssue]
