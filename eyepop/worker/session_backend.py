@@ -402,8 +402,6 @@ class SessionBackend(WorkerBackend):
             "logging": ["out_meta"],
             "videoOutput": "no_output",
         }
-        if self.endpoint.dataset_uuid is not None:
-            body["datasetUuid"] = self.endpoint.dataset_uuid
         if self.relay:
             # ADR-0034 (relayed ad-hoc pipelines): the instance runs the pop in the cloud
             body["relay"] = True
