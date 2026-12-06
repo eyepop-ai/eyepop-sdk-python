@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.1] - 2026-12-06
+
 ### Removed
 
 - **`dataset_uuid=` on worker endpoints** (SDK-35): `EyePopSdk.workerEndpoint`, `sync_worker`, `async_worker` and `WorkerEndpoint` no longer take it. It was never officially supported. A worker session sent it as `datasetUuid` on `POST /pipelines`, which eyepop-instance no longer accepts, so it silently wrote nothing; pipeline mode refused it. A caller still passing it now gets `TypeError`. The Data API's `dataset_uuid` arguments are unchanged. `examples/pop_demo.py` loses `--dataset-uuid`.
