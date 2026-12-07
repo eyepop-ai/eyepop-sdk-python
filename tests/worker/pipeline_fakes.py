@@ -93,7 +93,9 @@ class FakePipelineAPI(_Server):
     reads back first, a number of seconds each, in turn; `media_clip_chunk_delay` paces a clip's chunks.
     `knows_real_time` False plays a pipeline API from before eyepop-pipeline#480, which decodes setSource
     strictly and refuses `realTime` invalid_request, as eyepop-worker 4.31.1 and older do; a `realTime`
-    on a source that is not a single live upload is refused invalid_request either way.
+    on a source that is not a single live upload is refused invalid_request either way. `knows_paced` False
+    plays a pipeline API from before eyepop-instance#856, which refuses `paced` the same way; a `paced` on a source
+    that is not a single live upload, or with `realTime`, is refused invalid_request either way.
     """
 
     def __init__(self):
@@ -112,6 +114,7 @@ class FakePipelineAPI(_Server):
         # False plays a pipeline API from before stopSource, which answers it unknown_command.
         self.knows_stop_source = True
         self.knows_real_time = True
+        self.knows_paced = True
         self.pop_delay = 0.0
         self.queue_full_at: int | None = None
         self.queue_full_refused = 0
@@ -300,6 +303,15 @@ class _Run:
             if not (command.get("live") and "upload" in command):
                 await self.send({"type": "error", "id": id_, "error": "invalid_request",
                                  "message": "realTime is taken on a live upload only"})
+                return
+        if "paced" in command:
+            if not self.fake.knows_paced:
+                await self.send({"type": "error", "id": id_, "error": "invalid_request",
+                                 "message": 'json: unknown field "paced"'})
+                return
+            if not (command.get("live") and "upload" in command) or "realTime" in command:
+                await self.send({"type": "error", "id": id_, "error": "invalid_request",
+                                 "message": "paced is taken on a live upload only, and not with realTime"})
                 return
         if self.fake.queue_full_at is not None and len(self.open) >= self.fake.queue_full_at:
             self.fake.queue_full_refused += 1

@@ -697,10 +697,10 @@ class SessionBackend(WorkerBackend):
             query_params['videoMode'] = source.video_mode.value
         if source.is_live is not None:
             query_params["isLive"] = source.is_live
-        if source.is_live and source.real_time:
-            # sent as it is captured: the instance's pipeline does not pace it again, so a stall in the
-            # sender does not stay on its latency (AIW-201); an older instance ignores it and paces it
-            query_params["realTime"] = True
+        if source.is_live and source.paced:
+            # a live upload is not paced unless it says so (AIW-201); an older instance ignores it and paces
+            # every live upload
+            query_params["paced"] = True
         query_params['version'] = source.version_or_default()
         if source.motion_detect is not None:
             query_params.update(source.motion_detect.model_dump(exclude_none=True))
