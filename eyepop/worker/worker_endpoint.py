@@ -224,12 +224,13 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         """Upload a stream of media, read as the pipeline asks for it.
 
         `real_time=True` says the stream is sent as it is captured, such as a camera's live MPEG-TS
-        read as it is recorded: in pipeline mode the pipeline API then does not pace it to its own
-        timestamps, so a stall in the sender does not stay on the stream's latency (eyepop-pipeline#480).
+        read as it is recorded: the pipeline then does not pace it to its own timestamps, so a stall in
+        the sender does not stay on the stream's latency (eyepop-pipeline#480). It goes to the pipeline API
+        in pipeline mode and to a worker session's instance in local mode (AIW-201).
         It needs `is_live=True`. Unset, it is on for a stream that says it is real time itself
         (a `real_time` attribute that is True, as `eyepop.relay.RtspRelayStream` has) and off for any
         other: a recorded file sent as live must stay paced, or it plays faster than real time.
-        A worker session does not send it.
+        An instance that predates it (AIW-201) ignores it on a worker session, and paces the upload.
         """
         return await self._submit(WorkerSource(
             uploads=[_stream_upload(stream, mime_type)],
