@@ -38,10 +38,9 @@ class TestEndpointIsLive(BaseEndpointTest):
             return CallbackResult(status=200, body=json.dumps(
                 {'source_id': self.test_source_id, 'seconds': 0, 'system_timestamp': 0}))
 
-        mock.post(
-            f'{self.test_worker_url}/pipelines/{self.test_pipeline_id}'
-            f'/source?mode=queue&processing=sync&isLive=True&version=3',
-            callback=on_post)
+        # A live file upload also says paced=True: TestEndpointPacedOnASession covers that.
+        mock.post(re.compile(rf'{re.escape(self.test_worker_url)}/pipelines/{self.test_pipeline_id}/source\?.*'),
+                  callback=on_post)
 
     @aioresponses()
     def test_sync_upload_stream_sends_is_live(self, mock: aioresponses):
@@ -129,9 +128,10 @@ class TestEndpointIsLive(BaseEndpointTest):
             self.assertNotIn('is_live', spec.args)
 
 
-class TestEndpointRealTimeOnASession(BaseEndpointTest):
-    """A worker session's live stream upload marked real time says so with realTime=True next to isLive (AIW-201).
+class TestEndpointPacedOnASession(BaseEndpointTest):
+    """A worker session's live upload says paced=True next to isLive when it is paced, and never realTime (AIW-201).
 
+    A live upload is not paced unless it says so: a file uploaded live is paced by default, a stream is not.
     The image goes the sync path; a video's full-duplex path sends the same query with its prepared sourceId.
     """
     test_source_id = 'test_source_id'
@@ -144,9 +144,7 @@ class TestEndpointRealTimeOnASession(BaseEndpointTest):
         mock.get(f'{self.test_worker_url}/pipelines/{self.test_pipeline_id}', status=200,
                  body=json.dumps({'pop': Pop(components=[]).model_dump()}))
 
-    def upload(self, mock: aioresponses, **kwargs) -> str:
-        seen: list[str] = []
-
+    def endpoint(self, mock: aioresponses, seen: list[str]) -> SyncWorkerEndpoint:
         def on_post(url, **_) -> CallbackResult:
             seen.append(str(url))
             return CallbackResult(status=200, body=json.dumps(
@@ -155,30 +153,54 @@ class TestEndpointRealTimeOnASession(BaseEndpointTest):
         self.setup_pop_mock(mock)
         mock.post(re.compile(rf'{re.escape(self.test_worker_url)}/pipelines/{self.test_pipeline_id}/source\?.*'),
                   callback=on_post)
-        with EyePopSdk.sync_worker(
-                eyepop_url=self.test_eyepop_url,
-                secret_key=self.test_eyepop_secret_key,
-                pop_id=self.test_eyepop_pop_id,
-        ) as endpoint:
+        return EyePopSdk.sync_worker(
+            eyepop_url=self.test_eyepop_url,
+            secret_key=self.test_eyepop_secret_key,
+            pop_id=self.test_eyepop_pop_id,
+        )
+
+    def upload_stream(self, mock: aioresponses, stream_type: type | None = None, **kwargs) -> str:
+        seen: list[str] = []
+        with self.endpoint(mock, seen) as endpoint:
             with open(self.test_file, 'rb') as file:
-                endpoint.upload_stream(file, 'image/jpeg', **kwargs).predict()
+                stream = file if stream_type is None else stream_type(file)
+                endpoint.upload_stream(stream, 'image/jpeg', **kwargs).predict()
         self.assertEqual(len(seen), 1)
+        self.assertNotIn('realTime', seen[0])
+        return seen[0]
+
+    def upload(self, mock: aioresponses, **kwargs) -> str:
+        seen: list[str] = []
+        with self.endpoint(mock, seen) as endpoint:
+            endpoint.upload(self.test_file, **kwargs).predict()
+        self.assertEqual(len(seen), 1)
+        self.assertNotIn('realTime', seen[0])
         return seen[0]
 
     @aioresponses()
-    def test_a_live_stream_marked_real_time_sends_real_time(self, mock: aioresponses):
-        url = self.upload(mock, is_live=True, real_time=True)
+    def test_a_live_stream_is_not_paced(self, mock: aioresponses):
+        url = self.upload_stream(mock, is_live=True)
         self.assertIn('isLive=True', url)
-        self.assertIn('realTime=True', url)
+        self.assertNotIn('paced', url)
 
     @aioresponses()
-    def test_a_live_stream_not_marked_real_time_does_not(self, mock: aioresponses):
-        url = self.upload(mock, is_live=True)
+    def test_a_live_stream_paced_says_so(self, mock: aioresponses):
+        url = self.upload_stream(mock, is_live=True, paced=True)
         self.assertIn('isLive=True', url)
-        self.assertNotIn('realTime', url)
+        self.assertIn('paced=True', url)
 
     @aioresponses()
-    def test_a_stream_that_says_it_is_real_time_sends_it_when_live(self, mock: aioresponses):
+    def test_a_live_stream_marked_real_time_is_not_paced(self, mock: aioresponses):
+        url = self.upload_stream(mock, is_live=True, real_time=True)
+        self.assertNotIn('paced', url)
+
+    @aioresponses()
+    def test_a_live_stream_marked_not_real_time_is_paced(self, mock: aioresponses):
+        url = self.upload_stream(mock, is_live=True, real_time=False)
+        self.assertIn('paced=True', url)
+
+    @aioresponses()
+    def test_a_stream_that_says_it_is_real_time_is_not_paced(self, mock: aioresponses):
         class Camera:
             real_time = True
 
@@ -188,22 +210,41 @@ class TestEndpointRealTimeOnASession(BaseEndpointTest):
             def read(self, *args):
                 return self.file.read(*args)
 
-        self.setup_pop_mock(mock)
+        url = self.upload_stream(mock, Camera, is_live=True)
+        self.assertNotIn('paced', url)
+
+    @aioresponses()
+    def test_a_live_file_upload_is_paced(self, mock: aioresponses):
+        url = self.upload(mock, is_live=True)
+        self.assertIn('isLive=True', url)
+        self.assertIn('paced=True', url)
+
+    @aioresponses()
+    def test_a_live_file_upload_can_go_unpaced(self, mock: aioresponses):
+        url = self.upload(mock, is_live=True, paced=False)
+        self.assertIn('isLive=True', url)
+        self.assertNotIn('paced', url)
+
+    @aioresponses()
+    def test_an_upload_that_is_not_live_is_not_paced(self, mock: aioresponses):
+        self.assertNotIn('paced', self.upload(mock))
+        self.assertNotIn('paced', self.upload_stream(mock, is_live=False))
+
+    @aioresponses()
+    def test_paced_without_is_live_raises(self, mock: aioresponses):
         seen: list[str] = []
+        with self.endpoint(mock, seen) as endpoint:
+            with pytest.raises(ValueError, match='is_live'):
+                endpoint.upload(self.test_file, paced=True)
+            with open(self.test_file, 'rb') as file, pytest.raises(ValueError, match='is_live'):
+                endpoint.upload_stream(file, 'image/jpeg', paced=True)
+        self.assertEqual(seen, [])
 
-        def on_post(url, **_) -> CallbackResult:
-            seen.append(str(url))
-            return CallbackResult(status=200, body=json.dumps(
-                {'source_id': self.test_source_id, 'seconds': 0, 'system_timestamp': 0}))
-
-        mock.post(re.compile(rf'{re.escape(self.test_worker_url)}/pipelines/{self.test_pipeline_id}/source\?.*'),
-                  callback=on_post)
-        with EyePopSdk.sync_worker(
-                eyepop_url=self.test_eyepop_url,
-                secret_key=self.test_eyepop_secret_key,
-                pop_id=self.test_eyepop_pop_id,
-        ) as endpoint:
-            with open(self.test_file, 'rb') as file:
-                endpoint.upload_stream(Camera(file), 'image/jpeg', is_live=True).predict()
-        self.assertEqual(len(seen), 1)
-        self.assertIn('realTime=True', seen[0])
+    @aioresponses()
+    def test_paced_and_real_time_with_the_same_value_raise(self, mock: aioresponses):
+        seen: list[str] = []
+        with self.endpoint(mock, seen) as endpoint:
+            for same in (True, False):
+                with open(self.test_file, 'rb') as file, pytest.raises(ValueError, match='contradict'):
+                    endpoint.upload_stream(file, 'image/jpeg', is_live=True, paced=same, real_time=same)
+        self.assertEqual(seen, [])

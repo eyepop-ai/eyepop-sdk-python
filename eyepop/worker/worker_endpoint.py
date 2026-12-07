@@ -184,11 +184,20 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
+            paced: bool | None = None,
     ) -> WorkerJob:
+        """Upload a local file.
+
+        `paced=True` has the pipeline play a live upload (`is_live=True`) at the pace of its own timestamps,
+        as a recording sent as live has to be, or it plays faster than real time. It needs `is_live=True`.
+        Unset, a live file upload is paced: a file is read as fast as the pipeline takes it, not as it
+        was captured. `paced=False` sends it unpaced (AIW-201).
+        """
         return await self._submit(WorkerSource(
             uploads=[_file_upload(location)],
             video_mode=video_mode,
             is_live=is_live,
+            paced=_paced(is_live, paced, None, default=True),
             component_params=params,
             motion_detect=motion_detect,
             roi=roi,
@@ -220,23 +229,26 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
             real_time: bool | None = None,
+            paced: bool | None = None,
     ) -> WorkerJob:
         """Upload a stream of media, read as the pipeline asks for it.
 
-        `real_time=True` says the stream is sent as it is captured, such as a camera's live MPEG-TS
-        read as it is recorded: the pipeline then does not pace it to its own timestamps, so a stall in
-        the sender does not stay on the stream's latency (eyepop-pipeline#480). It goes to the pipeline API
-        in pipeline mode and to a worker session's instance in local mode (AIW-201).
-        It needs `is_live=True`. Unset, it is on for a stream that says it is real time itself
-        (a `real_time` attribute that is True, as `eyepop.relay.RtspRelayStream` has) and off for any
-        other: a recorded file sent as live must stay paced, or it plays faster than real time.
-        An instance that predates it (AIW-201) ignores it on a worker session, and paces the upload.
+        A live stream upload (`is_live=True`) is taken to be sent as it is captured, such as a camera's
+        live MPEG-TS read as it is recorded: the pipeline does not pace it to its own timestamps, so a
+        stall in the sender does not stay on the stream's latency (AIW-201). `paced=True` has the pipeline
+        pace it, for a recording sent as fast as it is read; it needs `is_live=True` and goes to the
+        pipeline API in pipeline mode and to a worker session's instance in local mode.
+
+        `real_time` is deprecated and no longer needed, since a live upload is unpaced by default:
+        `real_time=True` is the same as `paced=False`; `real_time=False` on a live upload is the same as
+        `paced=True`. Both need `is_live=True` when True. Passing both with the same value (True and True,
+        or False and False) contradicts itself and raises `ValueError`.
         """
         return await self._submit(WorkerSource(
             uploads=[_stream_upload(stream, mime_type)],
             video_mode=video_mode,
             is_live=is_live,
-            real_time=_real_time(stream, is_live, real_time),
+            paced=_paced(is_live, paced, real_time, default=False),
             component_params=params,
             motion_detect=motion_detect,
             roi=roi,
@@ -546,10 +558,24 @@ def _refuse_session_options(**options: Any):
                      "For a worker session pass is_pipeline_mode=False or set EYEPOP_PIPELINE_MODE=false")
 
 
-def _real_time(stream: object, is_live: bool | None, real_time: bool | None) -> bool:
-    """Whether a stream upload is sent as captured: the caller's word, else the stream's own on a live upload."""
-    if real_time is None:
-        return bool(is_live) and getattr(stream, 'real_time', False) is True
+def _paced(is_live: bool | None, paced: bool | None, real_time: bool | None, default: bool) -> bool:
+    """Whether the pipeline paces a live upload to its timestamps: the caller's word, else the default of the method.
+
+    The deprecated `real_time` counts when `paced` is unset: True is unpaced, False is paced. Set to the same value
+    as `paced` it contradicts it and raises. Only a live upload is ever paced.
+    """
+    if paced and not is_live:
+        raise ValueError('paced needs is_live=True: only a live upload is paced to its timestamps')
     if real_time and not is_live:
         raise ValueError('real_time needs is_live=True: only a live upload is sent as it is captured')
-    return real_time
+    if paced is not None and paced == real_time:
+        # real_time=True means unpaced and real_time=False paced: the same value for both says both
+        raise ValueError(f'paced={paced} and real_time={real_time} contradict each other: '
+                         'real_time=True means unpaced, real_time=False paced')
+    if not is_live:
+        return False
+    if paced is not None:
+        return paced
+    if real_time is not None:
+        return not real_time
+    return default

@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- A worker session's live stream upload marked real time says so (AIW-201). In local mode against an on-premise instance, `upload_stream(..., is_live=True, real_time=True)`, or a stream with a `real_time` attribute that is `True` such as `rtsp_relay_stream()`, now sends `realTime=True` next to `isLive`. Before, the SDK dropped `real_time` on a worker session without a warning, and the instance's pipeline paced the upload: on opa-u-2, a 2 s stall in the sender kept 1.49 s of lag on every later result, to the end of the stream. Needs eyepop-instance#856; an older instance ignores the parameter and paces the upload as before.
+- A live upload is not paced unless it says so (AIW-201): new `paced` parameter on `upload` and `upload_stream`, async and sync. The pipeline used to pace every live upload to its own timestamps unless it was marked real time, so a camera stream kept every stall in the sender as permanent latency (on opa-u-2, a 2 s stall kept 1.49 s of lag on every later result, to the end of the stream). Client impact:
+  - A local file uploaded live (`upload(path, is_live=True)`) keeps playing at its own pace: the SDK sets `paced` for it. `paced=False` sends it unpaced.
+  - A stream uploaded live (`upload_stream(..., is_live=True)`) is no longer paced unless you pass `paced=True`. Pass it for a recording you send as live, or it plays as fast as it uploads.
+  - `real_time` on `upload_stream` is deprecated and no longer needed: `real_time=True` means unpaced, and a stream with a `real_time` attribute that is `True` (such as `rtsp_relay_stream()`) is still not paced; `real_time=False` on a live upload means paced. `paced=True` without `is_live=True` raises `ValueError`, and so does passing `paced` and `real_time` with the same value (`True` and `True`, or `False` and `False`), which contradicts itself.
+  - Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any other live upload, so an older pipeline API, which paces a live upload unless told it is real time, does not pace it either. Never both. A pipeline API from before eyepop-instance#856 refuses `paced` (`invalid_request`, `unknown field "paced"`): the SDK sends that upload again without it, and every later paced live upload of the endpoint, and logs a warning once; that pipeline API paces it anyway.
+  - A worker session, including local mode against an on-premise instance, sends the query parameter `paced=True` next to `isLive` for a paced live upload, and no longer sends `realTime` (the unreleased change of #354). Needs eyepop-instance#856 and eyepop-pipeline#507; an older instance ignores `paced` and paces every live upload, as before.
 
 ## [4.5.1] - 2026-12-06
 
