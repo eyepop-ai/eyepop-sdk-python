@@ -97,7 +97,9 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
   eyepop-worker 4.31.2 or later. An older pipeline API refuses the member; the SDK then sends the
   upload again without it, as every later live upload on the endpoint, and logs a warning once. None of the
   stream is read before the pipeline API takes the source, so the retry loses no bytes.
-- A worker session does not send it.
+- A worker session, including local mode against an on-premise instance, sends it as the query parameter
+  `realTime=true` next to `isLive`, and the instance's pipeline does not pace the upload either (AIW-201).
+  An instance that predates it ignores the parameter and paces the upload, as before.
 
 ### URLs (HTTP, RTSP, RTMP)
 

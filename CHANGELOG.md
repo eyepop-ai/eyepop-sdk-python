@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A worker session's live stream upload marked real time says so (AIW-201). In local mode against an on-premise instance, `upload_stream(..., is_live=True, real_time=True)`, or a stream with a `real_time` attribute that is `True` such as `rtsp_relay_stream()`, now sends `realTime=True` next to `isLive`. Before, the SDK dropped `real_time` on a worker session without a warning, and the instance's pipeline paced the upload: on opa-u-2, a 2 s stall in the sender kept 1.49 s of lag on every later result, to the end of the stream. Needs eyepop-instance#856; an older instance ignores the parameter and paces the upload as before.
+
 ## [4.5.1] - 2026-12-06
 
 ### Removed
