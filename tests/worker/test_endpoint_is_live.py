@@ -241,9 +241,10 @@ class TestEndpointPacedOnASession(BaseEndpointTest):
         self.assertEqual(seen, [])
 
     @aioresponses()
-    def test_paced_and_real_time_together_raise(self, mock: aioresponses):
+    def test_paced_and_real_time_with_the_same_value_raise(self, mock: aioresponses):
         seen: list[str] = []
         with self.endpoint(mock, seen) as endpoint:
-            with open(self.test_file, 'rb') as file, pytest.raises(ValueError, match='real_time'):
-                endpoint.upload_stream(file, 'image/jpeg', is_live=True, paced=True, real_time=True)
+            for same in (True, False):
+                with open(self.test_file, 'rb') as file, pytest.raises(ValueError, match='contradict'):
+                    endpoint.upload_stream(file, 'image/jpeg', is_live=True, paced=same, real_time=same)
         self.assertEqual(seen, [])

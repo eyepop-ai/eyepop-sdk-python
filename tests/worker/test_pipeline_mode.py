@@ -1317,10 +1317,12 @@ async def test_paced_without_is_live_raises(compute: FakeComputeAPI, pipeline: F
     assert pipeline.sockets == [] or pipeline.sockets[0].sources == []
 
 
-async def test_paced_with_real_time_raises(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+async def test_paced_and_real_time_with_the_same_value_raise(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    """real_time=True means unpaced and real_time=False paced: the same value for both contradicts itself."""
     async with worker(compute) as endpoint:
-        with pytest.raises(ValueError, match="real_time"):
-            await endpoint.upload_stream(_pieces(b"x"), "video/mp2t", is_live=True, paced=True, real_time=True)
+        for same in (True, False):
+            with pytest.raises(ValueError, match="contradict"):
+                await endpoint.upload_stream(_pieces(b"x"), "video/mp2t", is_live=True, paced=same, real_time=same)
     assert pipeline.sockets == [] or pipeline.sockets[0].sources == []
 
 

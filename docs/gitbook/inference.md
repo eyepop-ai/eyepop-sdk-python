@@ -55,8 +55,8 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
   `upload_stream(..., is_live=True)` is not paced unless you pass `paced=True`.
 - `paced=True` needs `is_live=True`; without it, it raises `ValueError`. `paced=False` and leaving it unset are fine on any upload.
 - `real_time` on `upload_stream` is deprecated and no longer needed: `real_time=True` is the same as
-  `paced=False`, and `paced=True` with it raises `ValueError`; `real_time=False` on a live upload is the same
-  as `paced=True`. A stream with a `real_time` attribute that is `True`, such as `eyepop.relay.RtspRelayStream`
+  `paced=False`, and `real_time=False` on a live upload the same as `paced=True`. Both together with the same
+  value (`paced=True, real_time=True` or `paced=False, real_time=False`) contradict each other and raise `ValueError`. A stream with a `real_time` attribute that is `True`, such as `eyepop.relay.RtspRelayStream`
   (from `rtsp_relay_stream()`), is not paced unless you pass `paced=True`.
 - Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any
   other live upload, so an older pipeline API that paces every live upload unless told otherwise does not pace

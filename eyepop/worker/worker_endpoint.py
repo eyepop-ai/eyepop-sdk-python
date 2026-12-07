@@ -240,8 +240,9 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         pipeline API in pipeline mode and to a worker session's instance in local mode.
 
         `real_time` is deprecated and no longer needed, since a live upload is unpaced by default:
-        `real_time=True` is the same as `paced=False` and cannot go with `paced=True`; `real_time=False`
-        on a live upload is the same as `paced=True`. Both need `is_live=True` when True.
+        `real_time=True` is the same as `paced=False`; `real_time=False` on a live upload is the same as
+        `paced=True`. Both need `is_live=True` when True. Passing both with the same value (True and True,
+        or False and False) contradicts itself and raises `ValueError`.
         """
         return await self._submit(WorkerSource(
             uploads=[_stream_upload(stream, mime_type)],
@@ -566,8 +567,10 @@ def _paced(is_live: bool | None, paced: bool | None, real_time: bool | None, def
         raise ValueError('paced needs is_live=True: only a live upload is paced to its timestamps')
     if real_time and not is_live:
         raise ValueError('real_time needs is_live=True: only a live upload is sent as it is captured')
-    if paced and real_time:
-        raise ValueError('paced and real_time=True contradict each other: a real time upload is not paced')
+    if paced is not None and paced == real_time:
+        # real_time=True means unpaced and real_time=False paced: the same value for both says both
+        raise ValueError(f'paced={paced} and real_time={real_time} contradict each other: '
+                         'real_time=True means unpaced, real_time=False paced')
     if not is_live:
         return False
     if paced is not None:
