@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-07
+
 ### Changed
 
-- A live upload is not paced unless it says so (AIW-201): new `paced` parameter on `upload` and `upload_stream`, async and sync. The pipeline used to pace every live upload to its own timestamps unless it was marked real time, so a camera stream kept every stall in the sender as permanent latency (on opa-u-2, a 2 s stall kept 1.49 s of lag on every later result, to the end of the stream). Client impact:
+- A live upload is not paced unless it says so (AIW-201): new `paced` parameter on `upload` and `upload_stream`, async and sync. Needs eyepop-worker 4.34.0 or later. An older worker paces every live upload unless it is marked real time, and one before 4.31.2 paces every live upload: it refuses `realTime`, so the SDK sends the upload again without it, logs a warning once and leaves it off later live uploads of the endpoint. The pipeline used to pace every live upload to its own timestamps unless it was marked real time, so a camera stream kept every stall in the sender as permanent latency (on opa-u-2, a 2 s stall kept 1.49 s of lag on every later result, to the end of the stream). Client impact:
   - A local file uploaded live (`upload(path, is_live=True)`) keeps playing at its own pace: the SDK sets `paced` for it. `paced=False` sends it unpaced.
   - A stream uploaded live (`upload_stream(..., is_live=True)`) is no longer paced unless you pass `paced=True`. Pass it for a recording you send as live, or it plays as fast as it uploads.
   - `real_time` on `upload_stream` is deprecated and no longer needed: `real_time=True` means unpaced, and a stream with a `real_time` attribute that is `True` (such as `rtsp_relay_stream()`) is still not paced; `real_time=False` on a live upload means paced. `paced=True` without `is_live=True` raises `ValueError`, and so does passing `paced` and `real_time` with the same value (`True` and `True`, or `False` and `False`), which contradicts itself.
