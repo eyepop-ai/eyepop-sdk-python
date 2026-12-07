@@ -561,7 +561,8 @@ def _refuse_session_options(**options: Any):
 def _paced(is_live: bool | None, paced: bool | None, real_time: bool | None, default: bool) -> bool:
     """Whether the pipeline paces a live upload to its timestamps: the caller's word, else the default of the method.
 
-    The deprecated `real_time` still counts: True is unpaced, False is paced. Only a live upload is ever paced.
+    The deprecated `real_time` counts when `paced` is unset: True is unpaced, False is paced. Set to the same value
+    as `paced` it contradicts it and raises. Only a live upload is ever paced.
     """
     if paced and not is_live:
         raise ValueError('paced needs is_live=True: only a live upload is paced to its timestamps')

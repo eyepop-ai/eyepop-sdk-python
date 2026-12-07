@@ -115,6 +115,8 @@ class FakePipelineAPI(_Server):
         self.knows_stop_source = True
         self.knows_real_time = True
         self.knows_paced = True
+        # Every setSource on any socket, in the order the fake took them.
+        self.set_sources: list[dict[str, Any]] = []
         self.pop_delay = 0.0
         self.queue_full_at: int | None = None
         self.queue_full_refused = 0
@@ -291,6 +293,7 @@ class _Run:
         await self.set_source(command, data[5 + length :])
 
     async def set_source(self, command: dict[str, Any], combined: bytes | None):
+        self.fake.set_sources.append(command)
         id_ = command["id"]
         if self.fake.refusals:
             await self.send({"type": "error", "id": id_, "error": self.fake.refusals.pop(0), "message": "refused"})

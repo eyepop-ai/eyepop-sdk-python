@@ -1225,8 +1225,12 @@ class _CameraStream:
 
 
 def _all_sources(pipeline: FakePipelineAPI) -> list[dict]:
-    """Every setSource, on whichever socket, in the order the sockets opened: a live source holds its socket."""
-    return [source for socket in pipeline.sockets for source in socket.sources]
+    """Every setSource, on whichever socket, in the order the fake took them.
+
+    Not grouped by socket: a live source holds its socket, and the next one can open a new socket before the
+    cancelled one's ends, so socket order is not upload order.
+    """
+    return pipeline.set_sources
 
 
 def _pieces(*pieces: bytes):

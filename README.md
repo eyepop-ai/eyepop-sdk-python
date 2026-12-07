@@ -90,6 +90,8 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
     recording = endpoint.upload('recording.mp4', is_live=True)  # a file: paced by default
     with open('recording.ts', 'rb') as file:
         replay = endpoint.upload_stream(file, 'video/mp2t', is_live=True, paced=True)
+        while result := replay.predict():  # read in the background: drain it before the file closes
+            print(result)
 ```
 
 - `upload(..., is_live=True)` of a local file is paced unless you pass `paced=False`.
@@ -400,7 +402,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 |---|---|
 | `upload`, `upload_group` | Files up to 8 MiB go in one message (`EYEPOP_COMBINED_UPLOAD_MAX_BYTES`), larger ones in chunks. |
 | `upload_stream`, `upload_stream_group`, `upload(is_live=True)` | Sent in chunks as the pipeline reads them. |
-| `paced`, `real_time` (`upload`, `upload_stream` with `is_live=True`) | A paced live upload sends `paced` with its `setSource`, any other live upload `realTime`, never both; the pipeline paces only the first to its timestamps. `realTime` needs eyepop-worker 4.31.2 or later, `paced` eyepop-instance#856: an older pipeline API refuses either, and the SDK sends the upload again without it and warns once. |
+| `paced` (`upload`, `upload_stream` with `is_live=True`), deprecated `real_time` (`upload_stream` only) | A paced live upload sends `paced` with its `setSource`, any other live upload `realTime`, never both; the pipeline paces only the first to its timestamps. `realTime` needs eyepop-worker 4.31.2 or later, `paced` eyepop-instance#856: an older pipeline API refuses either, and the SDK sends the upload again without it and warns once. |
 | `load_from`, `load_from_group`, `load_asset` | Supported. An `rtsp://` or `rtmp://` url is live. |
 | `params`, `roi`, `camera`, `fps` | Supported. |
 | `target_resolution` | Sent with `setSource` as `targetResolution`. Needs a worker with eyepop-pipeline target resolution (AIW-190); an older one ignores it. |
