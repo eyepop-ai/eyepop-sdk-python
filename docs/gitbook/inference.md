@@ -49,7 +49,8 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
     recording = endpoint.upload("recording.mp4", is_live=True)  # a file: paced by default
     with open("recording.ts", "rb") as file:
         replay = endpoint.upload_stream(file, "video/mp2t", is_live=True, paced=True)
-        while result := replay.predict():  # read in the background: drain it before the file closes
+        while result := replay.predict():  # read in the background: drain it before the file closes;
+            # an upload, live or not, ends at the end of its file
             print(result)
 ```
 
