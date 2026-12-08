@@ -729,7 +729,7 @@ async def main():
         job = await endpoint.create_auto_annotate_job(
             'your-dataset-uuid',
             AutoAnnotateJobCreate(
-                auto_annotate='eyepop/person:latest',
+                auto_annotate='eyepop.person:latest',
                 filter=AutoAnnotateJobFilter(partitions=['train']),
                 max_assets=100,
                 max_milli_compute_units=500,
