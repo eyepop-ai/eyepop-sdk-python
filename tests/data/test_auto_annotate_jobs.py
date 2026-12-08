@@ -3,10 +3,11 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote_plus, unquote
 
 import pytest
+import websockets
 from aioresponses import CallbackResult, aioresponses
 from yarl import URL
 
@@ -285,6 +286,57 @@ async def test_wait_fetches_the_job_again_on_its_change_event(mock: aioresponses
 
     assert job.stop_reason == AutoAnnotateJobStopReason.budget_exhausted
     assert DATASET not in endpoint.dataset_uuid_to_event_handlers
+
+
+class _ClosedSocket:
+    """An events socket the server closed: sending raises, reading ends at once."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    async def send(self, message: str) -> None:
+        raise websockets.ConnectionClosedOK(None, None)
+
+    async def close(self) -> None:
+        pass
+
+    def __aiter__(self) -> "_ClosedSocket":
+        return self
+
+    async def __anext__(self) -> str:
+        raise StopAsyncIteration
+
+
+async def test_wait_polls_when_the_events_socket_was_closed(mock: aioresponses, endpoint: DataEndpoint):
+    url = f"{DATA_URL}/auto-annotate-jobs/{JOB}"
+    mock.get(url, payload=_job(AutoAnnotateJobStatus.running))
+    mock.get(url, payload=_job(AutoAnnotateJobStatus.completed))
+    endpoint.disable_ws = False
+    endpoint.ws = cast(Any, _ClosedSocket())
+
+    job = await endpoint.wait_for_auto_annotate_job(JOB, timeout=5, poll_interval=0.01)
+
+    assert job.status == AutoAnnotateJobStatus.completed
+    assert endpoint.dataset_uuid_to_event_handlers == {}
+    endpoint.ws = None
+
+
+async def test_a_server_close_of_the_events_socket_reconnects(endpoint: DataEndpoint, monkeypatch: pytest.MonkeyPatch):
+    reconnected = asyncio.Event()
+
+    async def reconnect() -> None:
+        reconnected.set()
+
+    monkeypatch.setattr(endpoint, "_reconnect_ws", reconnect)
+    monkeypatch.setattr("eyepop.data.data_endpoint.WS_INITIAL_RECONNECT_DELAY", 0.01)
+    socket = cast(Any, _ClosedSocket())
+    endpoint.ws = socket
+    endpoint.ws_current_reconnect_delay = None
+
+    await endpoint._ws_reader(socket)
+    await asyncio.wait_for(reconnected.wait(), 5)
+
+    assert endpoint.ws is None
 
 
 async def test_job_events_reach_account_and_dataset_handlers(endpoint: DataEndpoint):

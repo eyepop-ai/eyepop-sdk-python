@@ -48,15 +48,16 @@ async def main(args: argparse.Namespace) -> None:
 
         await endpoint.add_dataset_event_handler(args.dataset_uuid, on_change)
 
-        if not args.wait:
-            while (job := await endpoint.get_auto_annotate_job(job.uuid)).succeeded_assets == 0:
-                if job.is_finished:
-                    break
-                await asyncio.sleep(1)
-            if not job.is_finished:
-                print("stopping")
-                await endpoint.stop_auto_annotate_job(job.uuid)
-        job = await endpoint.wait_for_auto_annotate_job(job.uuid, timeout=args.timeout)
+        async with asyncio.timeout(args.timeout):
+            if not args.wait:
+                while (job := await endpoint.get_auto_annotate_job(job.uuid)).succeeded_assets == 0:
+                    if job.is_finished:
+                        break
+                    await asyncio.sleep(1)
+                if not job.is_finished:
+                    print("stopping")
+                    await endpoint.stop_auto_annotate_job(job.uuid)
+            job = await endpoint.wait_for_auto_annotate_job(job.uuid)
         await endpoint.remove_dataset_event_handler(args.dataset_uuid, on_change)
         print(f"finished {_progress(job)}, stop reason {job.stop_reason}, last error {job.last_error}")
 

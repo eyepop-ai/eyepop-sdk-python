@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Events stopped for good when the server closed the events socket cleanly**: the endpoint kept the closed socket, never reconnected, and registering a dataset event handler raised. It now reconnects as after a dropped connection, and (un)subscribing skips a closed socket.
 - **Account event handlers were never called**: `add_account_event_handler` registered them, but every account event was dropped. They now receive dataset, workflow and auto-annotate job events.
 
 ## [4.6.0] - 2026-12-07

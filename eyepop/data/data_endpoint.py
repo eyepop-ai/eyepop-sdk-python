@@ -266,16 +266,37 @@ class DataEndpoint(Endpoint):
                 except Exception as e:
                     log_requests.exception(e)
         except websockets.ConnectionClosed:
-            log_requests.debug("ws disconnected")
-            await self._ws_disconnect()
-            if self.ws_current_reconnect_delay is None:
-                self.ws_current_reconnect_delay = WS_INITIAL_RECONNECT_DELAY
-            elif self.ws_current_reconnect_delay < WS_MAX_RECONNECT_DELAY:
-                self.ws_current_reconnect_delay *= 1.5
-            await asyncio.sleep(self.ws_current_reconnect_delay)
-            ws_reconnect_task = asyncio.create_task(self._reconnect_ws())
-            self.ws_tasks.add(ws_reconnect_task) # type: ignore
-            ws_reconnect_task.add_done_callback(self.ws_tasks.discard) # type: ignore [arg-type]
+            pass
+        else:
+            if self.ws is not ws:
+                # closed by _ws_disconnect, not by the server
+                return
+        log_requests.debug("ws disconnected")
+        await self._ws_disconnect()
+        if self.ws_current_reconnect_delay is None:
+            self.ws_current_reconnect_delay = WS_INITIAL_RECONNECT_DELAY
+        elif self.ws_current_reconnect_delay < WS_MAX_RECONNECT_DELAY:
+            self.ws_current_reconnect_delay *= 1.5
+        await asyncio.sleep(self.ws_current_reconnect_delay)
+        ws_reconnect_task = asyncio.create_task(self._reconnect_ws())
+        self.ws_tasks.add(ws_reconnect_task) # type: ignore
+        ws_reconnect_task.add_done_callback(self.ws_tasks.discard) # type: ignore [arg-type]
+
+    async def _ws_send_subscription(self, message: dict[str, Any]) -> None:
+        """Send a (un)subscribe message if the events socket is up.
+
+        A socket the server closed is skipped: the reconnect subscribes every registered dataset again.
+        """
+        ws = self.ws
+        if ws is None:
+            return
+        text = json.dumps(message)
+        try:
+            await ws.send(text)
+        except websockets.ConnectionClosed:
+            log_requests.debug("ws closed, not sent: %s", text)
+            return
+        log_requests.debug("ws send: %s", text)
 
     account_event_types = {
         ChangeType.dataset_added,
@@ -353,15 +374,7 @@ class DataEndpoint(Endpoint):
         if event_handlers is None:
             event_handlers = set()
             self.dataset_uuid_to_event_handlers[dataset_uuid] = event_handlers
-            ws = self.ws
-            if ws:
-                message = json.dumps({
-                    "subscribe": {
-                        "dataset_uuid": dataset_uuid
-                    }
-                })
-                await ws.send(message)
-                log_requests.debug("ws send: %s", message)
+            await self._ws_send_subscription({"subscribe": {"dataset_uuid": dataset_uuid}})
 
         event_handlers.add(event_handler)
 
@@ -371,29 +384,13 @@ class DataEndpoint(Endpoint):
             event_handlers.discard(event_handler)
             if len(event_handlers) == 0:
                 del self.dataset_uuid_to_event_handlers[dataset_uuid]
-                ws = self.ws
-                if ws:
-                    message = json.dumps({
-                        "unsubscribe": {
-                            "dataset_uuid": dataset_uuid
-                        }
-                    })
-                    await ws.send(message)
-                    log_requests.debug("ws send: %s", message)
+                await self._ws_send_subscription({"unsubscribe": {"dataset_uuid": dataset_uuid}})
 
     async def remove_all_dataset_event_handlers(self, dataset_uuid: str):
         event_handlers = self.dataset_uuid_to_event_handlers.get(dataset_uuid, None)
         if event_handlers is not None:
             del self.dataset_uuid_to_event_handlers[dataset_uuid]
-            ws = self.ws
-            if ws:
-                message = json.dumps({
-                    "unsubscribe": {
-                        "dataset_uuid": dataset_uuid
-                    }
-                })
-                await ws.send(message)
-                log_requests.debug("ws send: %s", message)
+            await self._ws_send_subscription({"unsubscribe": {"dataset_uuid": dataset_uuid}})
 
     """ Model methods """
 
@@ -570,9 +567,9 @@ class DataEndpoint(Endpoint):
                     changed.set()
 
             dataset_uuid = job.dataset_uuid
-            if not self.disable_ws:
-                await self.add_dataset_event_handler(dataset_uuid, on_change)
             try:
+                if not self.disable_ws:
+                    await self.add_dataset_event_handler(dataset_uuid, on_change)
                 while True:
                     try:
                         await asyncio.wait_for(changed.wait(), poll_interval)
