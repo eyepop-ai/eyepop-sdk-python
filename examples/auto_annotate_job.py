@@ -1,7 +1,7 @@
 """Auto-annotate a dataset with a job: create it, watch it, read what it wrote, and stop it.
 
     EYEPOP_API_KEY=... EYEPOP_ACCOUNT_UUID=... python examples/auto_annotate_job.py \
-        --dataset-uuid <uuid> --model-alias eyepop/person:latest --max-assets 20
+        --dataset-uuid <uuid> --model-alias eyepop.person:latest --max-assets 20
 
 With --wait the job runs to the end; without, it is stopped after its first annotated asset.
 """
@@ -83,7 +83,7 @@ async def main(args: argparse.Namespace) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset-uuid", required=True)
-    parser.add_argument("--model-alias", required=True, help="e.g. eyepop/person:latest")
+    parser.add_argument("--model-alias", required=True, help="e.g. eyepop.person:latest")
     parser.add_argument("--max-assets", type=int, default=20)
     parser.add_argument("--max-milli-compute-units", type=int, default=None)
     parser.add_argument("--wait", action="store_true", help="let the job finish instead of stopping it")
