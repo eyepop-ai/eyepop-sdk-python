@@ -339,6 +339,31 @@ async def test_a_server_close_of_the_events_socket_reconnects(endpoint: DataEndp
     assert endpoint.ws is None
 
 
+async def test_disconnecting_cancels_a_pending_reconnect(mock: aioresponses, monkeypatch: pytest.MonkeyPatch):
+    reconnects: list[None] = []
+    _issue_tokens(mock, "token")
+    endpoint = EyePopSdk.async_data(eyepop_url=EYEPOP_URL, secret_key=SECRET_KEY, account_id=ACCOUNT)
+    await endpoint.connect()
+
+    async def reconnect() -> None:
+        reconnects.append(None)
+
+    monkeypatch.setattr(endpoint, "_reconnect_ws", reconnect)
+    monkeypatch.setattr("eyepop.data.data_endpoint.WS_INITIAL_RECONNECT_DELAY", 0.2)
+    socket = cast(Any, _ClosedSocket())
+    endpoint.ws = socket
+    endpoint.ws_current_reconnect_delay = None
+    reader = asyncio.create_task(endpoint._ws_reader(socket))
+    endpoint.ws_tasks.add(reader)  # type: ignore [attr-defined]
+    await asyncio.sleep(0.05)
+
+    await endpoint.disconnect()
+    await asyncio.sleep(0.3)
+
+    assert reader.cancelled()
+    assert reconnects == []
+
+
 async def test_job_events_reach_account_and_dataset_handlers(endpoint: DataEndpoint):
     endpoint.disable_ws = False
     received: list[tuple[str, str | None]] = []

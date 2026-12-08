@@ -177,6 +177,10 @@ class DataEndpoint(Endpoint):
             return True
 
     async def _disconnect(self, timeout: float | None = None):
+        pending = [task for task in self.ws_tasks if task is not asyncio.current_task()]  # type: ignore [attr-defined]
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
         await self._ws_disconnect()
 
     async def _reconnect(self):
