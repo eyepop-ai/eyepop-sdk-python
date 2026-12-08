@@ -157,6 +157,8 @@ class DataEndpoint(Endpoint):
             request_tracer_max_buffer=request_tracer_max_buffer
         )
         self.account_uuid = account_id
+        if self.compute_ctx is not None:
+            self.compute_ctx.account_uuid = account_id
         self.dataset_api_url = None
 
         self.disable_ws = disable_ws

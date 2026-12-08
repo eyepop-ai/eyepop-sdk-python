@@ -435,3 +435,20 @@ def _event(**fields: Any) -> ChangeEvent:
         "workflow_task_name": None,
         **fields,
     })
+
+
+async def test_an_api_key_endpoint_runs_jobs_with_a_token_for_its_account(mock: aioresponses):
+    """A job runs with a token minted for the dataset's account, so the key's token must name it."""
+    mock.post(
+        f"{EYEPOP_URL}/v1/auth/authenticate?account_uuid={ACCOUNT}",
+        payload={"access_token": "token-for-account", "expires_at": "2099-01-01T00:00:00Z", "expires_in": 86400},
+    )
+    mock.get(f"{EYEPOP_URL}/v1/configs?account_uuid={ACCOUNT}", payload={"dataset_api_url": DATA_URL}, repeat=True)
+    url = f"{DATA_URL}/datasets/{DATASET}/auto-annotate-jobs"
+    mock.post(url, status=201, payload=_job())
+
+    async with EyePopSdk.async_data(eyepop_url=EYEPOP_URL, api_key="test-api-key", account_id=ACCOUNT) as data:
+        await data.create_auto_annotate_job(DATASET, AutoAnnotateJobCreate(auto_annotate="eyepop/person:latest"))
+
+    [request] = _requests(mock, "POST", url)
+    assert request.kwargs["headers"]["Authorization"] == "Bearer token-for-account"
