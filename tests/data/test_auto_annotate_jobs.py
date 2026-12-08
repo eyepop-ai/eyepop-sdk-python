@@ -364,6 +364,40 @@ async def test_disconnecting_cancels_a_pending_reconnect(mock: aioresponses, mon
     assert reconnects == []
 
 
+class _StalledSocket:
+    """A new events socket whose first send never completes."""
+
+    def __init__(self) -> None:
+        self.closed = False
+        self.sending = asyncio.Event()
+
+    async def send(self, message: str) -> None:
+        self.sending.set()
+        await asyncio.Event().wait()
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_a_reconnect_cancelled_during_setup_closes_its_socket(
+    endpoint: DataEndpoint, monkeypatch: pytest.MonkeyPatch
+):
+    socket = _StalledSocket()
+
+    async def connect(uri: str) -> _StalledSocket:
+        return socket
+
+    monkeypatch.setattr("websockets.asyncio.client.connect", connect)
+    reconnect = asyncio.create_task(endpoint._reconnect_ws())
+    await asyncio.wait_for(socket.sending.wait(), 5)
+
+    reconnect.cancel()
+    await asyncio.gather(reconnect, return_exceptions=True)
+
+    assert socket.closed
+    assert endpoint.ws is None
+
+
 async def test_job_events_reach_account_and_dataset_handlers(endpoint: DataEndpoint):
     endpoint.disable_ws = False
     received: list[tuple[str, str | None]] = []

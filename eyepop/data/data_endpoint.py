@@ -221,6 +221,21 @@ class DataEndpoint(Endpoint):
         log_requests.debug("before ws connect: %s", ws_url)
         ws = await websockets.asyncio.client.connect(uri=ws_url)  # type: ignore[attr-defined]
         log_requests.debug("after ws connect: %s", ws_url)
+        try:
+            await self._ws_authorize_and_subscribe(ws)
+        except BaseException:
+            # until self.ws owns it, a failed or cancelled setup must not leak the connection
+            await ws.close()
+            raise
+
+        self.ws_current_reconnect_delay = WS_INITIAL_RECONNECT_DELAY
+        ws_reader_task = asyncio.create_task(self._ws_reader(ws))
+
+        self.ws = ws
+        self.ws_tasks.add(ws_reader_task) # type: ignore
+        ws_reader_task.add_done_callback(self.ws_tasks.discard) # type: ignore [arg-type]
+
+    async def _ws_authorize_and_subscribe(self, ws: ClientConnection) -> None:
         authorization_header = await self._authorization_header()
         if authorization_header is not None:
             auth_headers = {'authorization': authorization_header}
@@ -243,13 +258,6 @@ class DataEndpoint(Endpoint):
             })
             await ws.send(message)
             log_requests.debug("ws send: %s", message)
-
-        self.ws_current_reconnect_delay = WS_INITIAL_RECONNECT_DELAY
-        ws_reader_task = asyncio.create_task(self._ws_reader(ws))
-
-        self.ws = ws
-        self.ws_tasks.add(ws_reader_task) # type: ignore
-        ws_reader_task.add_done_callback(self.ws_tasks.discard) # type: ignore [arg-type]
 
     async def _ws_disconnect(self):
         ws = self.ws
