@@ -709,6 +709,63 @@ async def main():
 asyncio.run(main())
 ```
 
+### Auto-annotate jobs
+
+An auto-annotate job annotates a dataset version's assets with a model alias (or `ep_model` with
+`source_model_uuid`), runs in the background and can be watched, stopped and resumed. Its assets are fixed when
+it is created: the accepted assets matching `filter`, in `sort` order, at most `max_assets`. It stops by itself
+once it has consumed `max_milli_compute_units`. When its version is frozen it carries on in the new modifiable
+version, and `dataset_version` says which one it writes to.
+
+```python
+import asyncio
+
+from eyepop import EyePopSdk
+from eyepop.data.data_errors import DataApiError
+from eyepop.data.data_types import AutoAnnotateJobCreate, AutoAnnotateJobFilter, AutoAnnotateJobItemStatus
+
+async def main():
+    async with EyePopSdk.async_data(disable_ws=False) as endpoint:
+        job = await endpoint.create_auto_annotate_job(
+            'your-dataset-uuid',
+            AutoAnnotateJobCreate(
+                auto_annotate='eyepop/person:latest',
+                filter=AutoAnnotateJobFilter(partitions=['train']),
+                max_assets=100,
+                max_milli_compute_units=500,
+            ),
+        )
+        job = await endpoint.wait_for_auto_annotate_job(job.uuid, timeout=3600)
+        print(job.status, job.stop_reason, job.succeeded_assets, job.consumed_milli_compute_units)
+
+        failed = await endpoint.list_auto_annotate_job_items(job.uuid, status=AutoAnnotateJobItemStatus.failed)
+        for item in failed.items:
+            print(item.asset_uuid, item.error)
+
+        # The annotation the job wrote, even when another one is the asset's default
+        succeeded = await endpoint.list_auto_annotate_job_items(job.uuid, status=AutoAnnotateJobItemStatus.succeeded)
+        for item in succeeded.items:
+            asset = await endpoint.get_asset(item.asset_uuid, dataset_version=job.dataset_version,
+                                             include_annotations=True, include_sources=[job.annotation_source])
+
+asyncio.run(main())
+```
+
+- `list_auto_annotate_jobs(dataset_uuid, status=...)` and `list_auto_annotate_job_items(job_uuid, status=...)`
+  return a `Page` with `items`, `total`, `limit` and `offset`.
+- `stop_auto_annotate_job` asks the job to stop; it ends `stopped` once its in-flight assets are done.
+  `resume_auto_annotate_job` restarts a stopped job, and `delete_auto_annotate_job` deletes a finished job's record
+  (its annotations stay).
+- With `disable_ws=False`, `auto_annotate_job_modified` change events (with `auto_annotate_job_uuid`) reach the
+  account and dataset event handlers, and `wait_for_auto_annotate_job` reacts to them; otherwise it polls.
+- Every non-2xx answer raises `DataApiError` with `status`, `code` (e.g. `token_validity_too_short`,
+  `job_token_refused`) and `detail`. A job needs a token valid for a while: an endpoint with an API key refreshes
+  its token once and retries when the API answers `token_validity_too_short`. An endpoint given an access token
+  raises it; refresh the token and retry.
+- `auto_annotate_dataset_version` is deprecated in favour of jobs.
+
+See [examples/auto_annotate_job.py](examples/auto_annotate_job.py).
+
 ### Batch dataset evaluation
 
 ```python

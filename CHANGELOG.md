@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Auto-annotate jobs on the data endpoint** (VREE-364): `create_auto_annotate_job`, `list_auto_annotate_jobs`, `get_auto_annotate_job`, `list_auto_annotate_job_items`, `stop_auto_annotate_job`, `resume_auto_annotate_job`, `delete_auto_annotate_job` and `wait_for_auto_annotate_job`, async and sync, with the types `AutoAnnotateJobCreate`, `AutoAnnotateJobFilter`, `AutoAnnotateJobSort`, `AutoAnnotateJob`, `AutoAnnotateJobItem`, `Page` and the enums `AutoAnnotateJobStatus`, `AutoAnnotateJobStopReason`, `AutoAnnotateJobItemStatus`. Needs a Dataset API with auto-annotate jobs. A job's `annotation_source` is the `source` of the annotations it writes. See the README and `examples/auto_annotate_job.py`.
+- **`DataApiError`** (`eyepop.data.data_errors`): the job methods raise it for every non-2xx answer, with `status`, `code` (the API's `detail.code`, e.g. `token_validity_too_short`) and `detail`, instead of `aiohttp.ClientResponseError`.
+- **`include_sources` on `get_asset`**, as on `list_assets`: only annotations with these sources, e.g. a job's `annotation_source`.
+- **`auto_annotate_job_modified` change events**, with `ChangeEvent.auto_annotate_job_uuid`, reach account and dataset event handlers.
+
+### Deprecated
+
+- `auto_annotate_dataset_version` warns `DeprecationWarning`: use `create_auto_annotate_job`.
+
+### Fixed
+
+- **Events stopped for good when the server closed the events socket cleanly**: the endpoint kept the closed socket, never reconnected, and registering a dataset event handler raised. It now reconnects as after a dropped connection, and (un)subscribing skips a closed socket.
+- **Account event handlers were never called**: `add_account_event_handler` registered them, but every account event was dropped. They now receive dataset, workflow and auto-annotate job events.
+
 ## [4.6.0] - 2026-12-07
 
 ### Changed

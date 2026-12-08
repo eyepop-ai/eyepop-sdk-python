@@ -142,6 +142,7 @@ class ChangeType(enum.StrEnum):
     model_status_modified = enum.auto()
     model_progress = enum.auto()
     events_lost = enum.auto()
+    auto_annotate_job_modified = enum.auto()
 
     workflow_started = enum.auto()
     workflow_succeeded = enum.auto()
