@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-08
+
 ### Added
 
 - **Auto-annotate jobs on the data endpoint** (VREE-364): `create_auto_annotate_job`, `list_auto_annotate_jobs`, `get_auto_annotate_job`, `list_auto_annotate_job_items`, `stop_auto_annotate_job`, `resume_auto_annotate_job`, `delete_auto_annotate_job` and `wait_for_auto_annotate_job`, async and sync, with the types `AutoAnnotateJobCreate`, `AutoAnnotateJobFilter`, `AutoAnnotateJobSort`, `AutoAnnotateJob`, `AutoAnnotateJobItem`, `Page` and the enums `AutoAnnotateJobStatus`, `AutoAnnotateJobStopReason`, `AutoAnnotateJobItemStatus`. Needs a Dataset API with auto-annotate jobs. A job's `annotation_source` is the `source` of the annotations it writes. See the README and `examples/auto_annotate_job.py`.
