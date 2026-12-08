@@ -15,6 +15,7 @@ class ChangeEvent(BaseModel):
     workflow_id: str | None
     message: str | None
     workflow_task_name: str | None
+    auto_annotate_job_uuid: str | None = None
 
 
 EventHandler = Callable[[ChangeEvent], Awaitable[None]]

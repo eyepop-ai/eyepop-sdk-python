@@ -13,6 +13,7 @@ from websockets.asyncio.client import ClientConnection
 
 from eyepop.client_session import ClientSession
 from eyepop.data.arrow.schema import MIME_TYPE_APACHE_ARROW_FILE_VERSIONED
+from eyepop.data.data_errors import data_api_errors
 from eyepop.data.data_jobs import DataJob, EvaluateJob, InferJob, _ImportFromJob, _UploadStreamJob
 from eyepop.data.data_types import (
     APPLICATION_JSON,
@@ -25,6 +26,11 @@ from eyepop.data.data_types import (
     AssetInclusionMode,
     AssetUrlType,
     AutoAnnotate,
+    AutoAnnotateJob,
+    AutoAnnotateJobCreate,
+    AutoAnnotateJobItem,
+    AutoAnnotateJobItemStatus,
+    AutoAnnotateJobStatus,
     ChangeEvent,
     ChangeType,
     CreateWorkflowBody,
@@ -52,6 +58,7 @@ from eyepop.data.data_types import (
     ModelTrainingEvent,
     ModelTrainingProgress,
     ModelUpdate,
+    Page,
     Prediction,
     QcAiHubExportParams,
     Roi,
@@ -280,8 +287,8 @@ class DataEndpoint(Endpoint):
         ChangeType.workflow_failed,
         ChangeType.workflow_task_started,
         ChangeType.workflow_task_succeeded,
-        ChangeType.workflow_task_failed
-
+        ChangeType.workflow_task_failed,
+        ChangeType.auto_annotate_job_modified,
     }
     dataset_event_handlers = {
         ChangeType.dataset_added,
@@ -296,11 +303,12 @@ class DataEndpoint(Endpoint):
         ChangeType.model_modified,
         ChangeType.model_removed,
         ChangeType.model_status_modified,
-        ChangeType.model_progress
+        ChangeType.model_progress,
+        ChangeType.auto_annotate_job_modified,
     }
 
     async def _dispatch_change_event(self, change_event: ChangeEvent) -> None:
-        if change_event.change_type in self.account_event_handlers:
+        if change_event.change_type in self.account_event_types:
             account_event_handlers = self.account_event_handlers.copy()
             for handler in account_event_handlers:
                 await handler(change_event)
@@ -446,11 +454,137 @@ class DataEndpoint(Endpoint):
             return
 
     async def auto_annotate_dataset_version(self, dataset_uuid: str, dataset_version: int | None = None, max_assets: int | None = None) -> None:
+        """Deprecated: use `create_auto_annotate_job`, a job you can watch, stop and resume."""
+        warnings.warn("auto_annotate_dataset_version is deprecated, use create_auto_annotate_job instead",
+                      DeprecationWarning, stacklevel=2)
         version_query = f'&dataset_version={dataset_version}' if dataset_version is not None else ''
         max_assets_query = f'&max_assets={max_assets}' if max_assets is not None else ''
         post_url = f'{await self.data_base_url()}/datasets/{dataset_uuid}/auto_annotate?{version_query}{max_assets_query}'
         async with await self.request_with_retry("POST", post_url):
             return
+
+    """ Auto-annotate jobs """
+
+    async def create_auto_annotate_job(
+            self,
+            dataset_uuid: str,
+            create: AutoAnnotateJobCreate,
+            dataset_version: int | None = None,
+    ) -> AutoAnnotateJob:
+        """Create a job annotating the dataset's modifiable version, or `dataset_version` when it is modifiable.
+
+        A token that expires too soon for the job is answered 401 `token_validity_too_short`: an endpoint
+        with an API key refreshes its token once and retries, otherwise `DataApiError` is raised.
+        """
+        version_query = f'?dataset_version={dataset_version}' if dataset_version is not None else ''
+        post_url = f'{await self.data_base_url()}/datasets/{dataset_uuid}/auto-annotate-jobs{version_query}'
+        async with data_api_errors():
+            async with await self.request_with_retry(
+                    "POST", post_url, data=create.model_dump_json(exclude_none=True),
+                    content_type=APPLICATION_JSON) as resp:
+                return AutoAnnotateJob.model_validate(await resp.json())
+
+    async def list_auto_annotate_jobs(
+            self,
+            dataset_uuid: str,
+            status: AutoAnnotateJobStatus | None = None,
+            limit: int = 100,
+            offset: int = 0,
+            sort: str = "created_at",
+            order: str = "desc",
+    ) -> Page[AutoAnnotateJob]:
+        """One page of the dataset's jobs; `sort` is `created_at` or `updated_at`, `order` `asc` or `desc`."""
+        query = {"limit": limit, "offset": offset, "sort": sort, "order": order}
+        if status is not None:
+            query["status"] = str(status)
+        get_url = f'{await self.data_base_url()}/datasets/{dataset_uuid}/auto-annotate-jobs?{urlencode(query)}'
+        async with data_api_errors():
+            async with await self.request_with_retry("GET", get_url) as resp:
+                return Page[AutoAnnotateJob].model_validate(await resp.json())
+
+    async def get_auto_annotate_job(self, job_uuid: str) -> AutoAnnotateJob:
+        get_url = f'{await self.data_base_url()}/auto-annotate-jobs/{job_uuid}'
+        async with data_api_errors():
+            async with await self.request_with_retry("GET", get_url) as resp:
+                return AutoAnnotateJob.model_validate(await resp.json())
+
+    async def list_auto_annotate_job_items(
+            self,
+            job_uuid: str,
+            status: AutoAnnotateJobItemStatus | None = None,
+            limit: int = 100,
+            offset: int = 0,
+    ) -> Page[AutoAnnotateJobItem]:
+        """One page of the job's assets in processing order, e.g. `status=failed` with their errors."""
+        query: dict[str, str | int] = {"limit": limit, "offset": offset}
+        if status is not None:
+            query["status"] = str(status)
+        get_url = f'{await self.data_base_url()}/auto-annotate-jobs/{job_uuid}/items?{urlencode(query)}'
+        async with data_api_errors():
+            async with await self.request_with_retry("GET", get_url) as resp:
+                return Page[AutoAnnotateJobItem].model_validate(await resp.json())
+
+    async def stop_auto_annotate_job(self, job_uuid: str) -> AutoAnnotateJob:
+        """Ask the job to stop; it ends `stopped` once its in-flight assets are done."""
+        post_url = f'{await self.data_base_url()}/auto-annotate-jobs/{job_uuid}/stop'
+        async with data_api_errors():
+            async with await self.request_with_retry("POST", post_url) as resp:
+                return AutoAnnotateJob.model_validate(await resp.json())
+
+    async def resume_auto_annotate_job(self, job_uuid: str) -> AutoAnnotateJob:
+        """Resume a stopped job with this endpoint's token; refreshed and retried like on create."""
+        post_url = f'{await self.data_base_url()}/auto-annotate-jobs/{job_uuid}/resume'
+        async with data_api_errors():
+            async with await self.request_with_retry("POST", post_url) as resp:
+                return AutoAnnotateJob.model_validate(await resp.json())
+
+    async def delete_auto_annotate_job(self, job_uuid: str) -> None:
+        """Delete a finished job's record; the annotations it wrote stay."""
+        delete_url = f'{await self.data_base_url()}/auto-annotate-jobs/{job_uuid}'
+        async with data_api_errors():
+            async with await self.request_with_retry("DELETE", delete_url):
+                return
+
+    async def wait_for_auto_annotate_job(
+            self,
+            job_uuid: str,
+            timeout: float | None = None,
+            poll_interval: float = 30.0,
+    ) -> AutoAnnotateJob:
+        """Return the job once it is `completed`, `stopped` or `failed`.
+
+        With events enabled (`disable_ws=False`) the job is fetched again on each of its change events,
+        and every `poll_interval` seconds in case one was lost; without, it is polled.
+
+        Raises:
+            TimeoutError: the job did not finish within `timeout` seconds.
+        """
+        async with asyncio.timeout(timeout):
+            job = await self.get_auto_annotate_job(job_uuid)
+            if job.is_finished:
+                return job
+            changed = asyncio.Event()
+
+            async def on_change(event: ChangeEvent) -> None:
+                if event.auto_annotate_job_uuid == job_uuid:
+                    changed.set()
+
+            dataset_uuid = job.dataset_uuid
+            if not self.disable_ws:
+                await self.add_dataset_event_handler(dataset_uuid, on_change)
+            try:
+                while True:
+                    try:
+                        await asyncio.wait_for(changed.wait(), poll_interval)
+                    except TimeoutError:
+                        pass
+                    changed.clear()
+                    job = await self.get_auto_annotate_job(job_uuid)
+                    if job.is_finished:
+                        return job
+            finally:
+                if not self.disable_ws:
+                    await self.remove_dataset_event_handler(dataset_uuid, on_change)
 
     async def freeze_dataset_version(self, dataset_uuid: str, dataset_version: int | None = None) -> Dataset:
         version_query = f'&dataset_version={dataset_version}' if dataset_version is not None else ''
@@ -634,10 +768,17 @@ class DataEndpoint(Endpoint):
             return parse_obj_as(list[Asset], await resp.json()) # type: ignore [no-any-return]
 
     async def get_asset(self, asset_uuid: str, dataset_uuid: str | None = None,
-                        dataset_version: int | None = None, include_annotations: bool = False) -> Asset:
+                        dataset_version: int | None = None, include_annotations: bool = False,
+                        include_sources: list[str] | None = None) -> Asset:
+        """Get an asset; `include_sources` limits its annotations to those with these sources.
+
+        Pass an auto-annotate job's `annotation_source` with `include_annotations=True` for the annotation
+        that job wrote, even when another annotation is the asset's default.
+        """
         dataset_query = f'&dataset_uuid={dataset_uuid}' if dataset_uuid is not None else ''
         version_query = f'&dataset_version={dataset_version}' if dataset_version is not None else ''
-        get_url = f'{await self.data_base_url()}/assets/{asset_uuid}?include_annotations={"true" if include_annotations else "false"}{dataset_query}{version_query}'
+        sources_query = "".join(f'&include_source={quote_plus(source)}' for source in include_sources or ())
+        get_url = f'{await self.data_base_url()}/assets/{asset_uuid}?include_annotations={"true" if include_annotations else "false"}{dataset_query}{version_query}{sources_query}'
         async with await self.request_with_retry("GET", get_url) as resp:
             return parse_obj_as(Asset, await resp.json()) # type: ignore [no-any-return]
 

@@ -103,6 +103,21 @@ from eyepop.data.types.model import (
     TagResponse,
 )
 
+from eyepop.data.types.auto_annotate_job import (
+    AutoAnnotateJob,
+    AutoAnnotateJobCreate,
+    AutoAnnotateJobFilter,
+    AutoAnnotateJobItem,
+    AutoAnnotateJobItemStatus,
+    AutoAnnotateJobSort,
+    AutoAnnotateJobSortField,
+    AutoAnnotateJobStatus,
+    AutoAnnotateJobStopReason,
+    Page,
+    SortOrder,
+    TERMINAL_AUTO_ANNOTATE_JOB_STATUSES,
+)
+
 from eyepop.data.types.events import (
     ChangeEvent,
     EventHandler,
@@ -230,6 +245,18 @@ __all__ = [
     "QcAiHubExportParams",
     "Tag",
     "TagResponse",
+    "AutoAnnotateJob",
+    "AutoAnnotateJobCreate",
+    "AutoAnnotateJobFilter",
+    "AutoAnnotateJobItem",
+    "AutoAnnotateJobItemStatus",
+    "AutoAnnotateJobSort",
+    "AutoAnnotateJobSortField",
+    "AutoAnnotateJobStatus",
+    "AutoAnnotateJobStopReason",
+    "Page",
+    "SortOrder",
+    "TERMINAL_AUTO_ANNOTATE_JOB_STATUSES",
     "ChangeEvent",
     "EventHandler",
     "CreateWorkflowBody",

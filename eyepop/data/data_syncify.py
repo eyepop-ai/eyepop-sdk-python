@@ -15,6 +15,11 @@ from eyepop.data.data_types import (
     AssetInclusionMode,
     AssetUrlType,
     AutoAnnotate,
+    AutoAnnotateJob,
+    AutoAnnotateJobCreate,
+    AutoAnnotateJobItem,
+    AutoAnnotateJobItemStatus,
+    AutoAnnotateJobStatus,
     ChangeEvent,
     CreateWorkflowBody,
     Dataset,
@@ -41,6 +46,7 @@ from eyepop.data.data_types import (
     ModelTrainingEvent,
     ModelTrainingProgress,
     ModelUpdate,
+    Page,
     Prediction,
     QcAiHubExportParams,
     TranscodeMode,
@@ -196,6 +202,43 @@ class SyncDataEndpoint(SyncEndpoint):
 
     def auto_annotate_dataset_version(self, dataset_uuid: str, dataset_version: int | None = None, max_assets: int | None = None) -> None:
         return run_coro_thread_save(self.event_loop, self.endpoint.auto_annotate_dataset_version(dataset_uuid, dataset_version, max_assets)) # type: ignore [no-any-return]
+
+    def create_auto_annotate_job(self, dataset_uuid: str, create: AutoAnnotateJobCreate,
+                                 dataset_version: int | None = None) -> AutoAnnotateJob:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.create_auto_annotate_job(dataset_uuid, create, dataset_version))
+
+    def list_auto_annotate_jobs(self, dataset_uuid: str, status: AutoAnnotateJobStatus | None = None,
+                                limit: int = 100, offset: int = 0, sort: str = "created_at",
+                                order: str = "desc") -> Page[AutoAnnotateJob]:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.list_auto_annotate_jobs(dataset_uuid, status, limit, offset,
+                                                                          sort, order))
+
+    def get_auto_annotate_job(self, job_uuid: str) -> AutoAnnotateJob:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.get_auto_annotate_job(job_uuid))
+
+    def list_auto_annotate_job_items(self, job_uuid: str, status: AutoAnnotateJobItemStatus | None = None,
+                                     limit: int = 100, offset: int = 0) -> Page[AutoAnnotateJobItem]:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.list_auto_annotate_job_items(job_uuid, status, limit, offset))
+
+    def stop_auto_annotate_job(self, job_uuid: str) -> AutoAnnotateJob:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.stop_auto_annotate_job(job_uuid))
+
+    def resume_auto_annotate_job(self, job_uuid: str) -> AutoAnnotateJob:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.resume_auto_annotate_job(job_uuid))
+
+    def delete_auto_annotate_job(self, job_uuid: str) -> None:
+        run_coro_thread_save(self.event_loop, self.endpoint.delete_auto_annotate_job(job_uuid))
+
+    def wait_for_auto_annotate_job(self, job_uuid: str, timeout: float | None = None,
+                                   poll_interval: float = 30.0) -> AutoAnnotateJob:
+        return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
+                                    self.endpoint.wait_for_auto_annotate_job(job_uuid, timeout, poll_interval))
 
     def freeze_dataset_version(self, dataset_uuid: str, dataset_version: Optional[int] = None) -> Dataset:
         return run_coro_thread_save(self.event_loop, # type: ignore [no-any-return]
@@ -354,14 +397,16 @@ class SyncDataEndpoint(SyncEndpoint):
         )
 
     def get_asset(self, asset_uuid: str, dataset_uuid: Optional[str] = None,
-                  dataset_version: Optional[int] = None, include_annotations: bool = False) -> Asset:
+                  dataset_version: Optional[int] = None, include_annotations: bool = False,
+                  include_sources: list[str] | None = None) -> Asset:
         return run_coro_thread_save( # type: ignore [no-any-return]
             self.event_loop,
             self.endpoint.get_asset(
                 asset_uuid=asset_uuid,
                 dataset_uuid=dataset_uuid,
                 dataset_version=dataset_version,
-                include_annotations=include_annotations)
+                include_annotations=include_annotations,
+                include_sources=include_sources)
         )
 
     def delete_asset(self, asset_uuid: str, dataset_uuid: Optional[str] = None,
