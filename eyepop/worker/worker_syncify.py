@@ -139,6 +139,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
+            paced: bool | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -158,6 +159,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
+            paced=paced,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)
@@ -183,6 +185,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
             real_time: bool | None = None,
+            paced: bool | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -204,6 +207,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             outputs=outputs,
             events=events,
             real_time=real_time,
+            paced=paced,
             on_ready=None
         ))
         return SyncWorkerJob(job, self.event_loop)

@@ -109,7 +109,7 @@ class _Upload:
         """Wait for the server's `send`, before a byte of the upload is read; raise _UploadEnded if the source ended.
 
         A source the pipeline API refuses never gets one, so a caller's stream is not read
-        into a refused source and can go again (the realTime fallback).
+        into a refused source and can go again (the realTime and paced fallbacks).
         """
         while not self.sending and not self.ended:
             self.granted.clear()
@@ -141,6 +141,8 @@ class _Source:
     ended_before: int = 0
     # Whether its setSource said realTime.
     real_time: bool = False
+    # Whether its setSource said paced.
+    paced: bool = False
 
     def close(self, error: BaseException):
         for upload in self.uploads.values():
@@ -248,6 +250,9 @@ class PipelineBackend(WorkerBackend):
         # Set once the pipeline API refused realTime as a member it does not know: it predates
         # eyepop-pipeline#480, and live uploads go without it from then on.
         self._no_real_time = False
+        # Set once the pipeline API refused paced as a member it does not know: it predates eyepop-instance#856
+        # and paces every live upload itself, so paced ones go without it from then on.
+        self._no_paced = False
 
     def _wake(self):
         """Have the send waiting for room look again."""
@@ -736,9 +741,12 @@ class PipelineBackend(WorkerBackend):
             try:
                 refused = await self._follow(job, source)
             except PipelineCommandException as e:
-                if not (source.real_time and _refuses_real_time(e)):
+                if source.real_time and _refuses_real_time(e):
+                    refused = 'real_time'
+                elif source.paced and _refuses_paced(e):
+                    refused = 'paced'
+                else:
                     raise
-                refused = 'real_time'
             finally:
                 self._open.pop(job, None)
                 socket.sources.pop(source.id, None)
@@ -756,6 +764,12 @@ class PipelineBackend(WorkerBackend):
                     self._no_real_time = True
                     log.warning('the pipeline API does not take realTime (it predates eyepop-worker 4.31.2): '
                                 'live uploads go without it and are paced to their timestamps')
+                continue
+            if refused == 'paced':
+                if not self._no_paced:
+                    self._no_paced = True
+                    log.warning('the pipeline API does not take paced (it predates eyepop-instance#856): '
+                                'live uploads go without it, and it paces them all to their timestamps')
                 continue
             if refused == 'queue_full':
                 if not socket.accepted and socket.ended == source.ended_before:
@@ -802,8 +816,10 @@ class PipelineBackend(WorkerBackend):
                     # refused source sending its media at once.
                     await self._room.wait()
             source = _Source(self._new_id('source'))
-            command = _set_source_command(source.id, job.source, real_time=not self._no_real_time)
+            command = _set_source_command(source.id, job.source, real_time=not self._no_real_time,
+                                          paced=not self._no_paced)
             source.real_time = bool(command.get('realTime'))
+            source.paced = bool(command.get('paced'))
             if combined is None:
                 for key in _upload_keys(job.source):
                     source.uploads[key] = _Upload()
@@ -893,11 +909,13 @@ def _content_type(upload: _UploadSource) -> str:
     return upload.mime_type or 'application/octet-stream'
 
 
-def _set_source_command(id: str, source: WorkerSource, real_time: bool = True) -> dict[str, Any]:
+def _set_source_command(id: str, source: WorkerSource, real_time: bool = True, paced: bool = True) -> dict[str, Any]:
     """The setSource that names the source and carries the options the socket takes.
 
-    `realTime` goes with a single live upload the caller marked real time, unless `real_time` is
-    False because the pipeline API refused it before.
+    A single live upload says `paced` when it is paced, and `realTime` when it is not: a pipeline API from
+    before eyepop-instance#856 paces a live upload that does not say `realTime`. Never both. `paced` or
+    `real_time` False leaves the member out, because the pipeline API refused it before; without `paced`
+    an older pipeline API paces the upload anyway.
     """
     command: dict[str, Any] = {'type': 'setSource', 'id': id}
     if source.uploads:
@@ -923,8 +941,12 @@ def _set_source_command(id: str, source: WorkerSource, real_time: bool = True) -
         command['targetResolution'] = source.target_resolution.model_dump()
     if source.is_live:
         command['live'] = True
-        if real_time and source.real_time and source.uploads and not source.group:
-            command['realTime'] = True
+        if source.uploads and not source.group:
+            if source.paced:
+                if paced:
+                    command['paced'] = True
+            elif real_time:
+                command['realTime'] = True
     if source.video_mode is not None and _takes_video_mode(source):
         command['videoMode'] = source.video_mode.value
     if source.motion_detect is not None and not source.group:
@@ -943,6 +965,11 @@ def _set_source_command(id: str, source: WorkerSource, real_time: bool = True) -
 def _refuses_real_time(e: PipelineCommandException) -> bool:
     """A setSource a pipeline API older than realTime refused for the member, which it decodes strictly."""
     return e.error == 'invalid_request' and 'unknown field "realTime"' in e.message
+
+
+def _refuses_paced(e: PipelineCommandException) -> bool:
+    """A setSource a pipeline API older than paced refused for the member, which it decodes strictly."""
+    return e.error == 'invalid_request' and 'unknown field "paced"' in e.message
 
 
 def _takes_video_mode(source: WorkerSource) -> bool:

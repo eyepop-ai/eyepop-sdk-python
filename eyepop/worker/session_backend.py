@@ -402,8 +402,6 @@ class SessionBackend(WorkerBackend):
             "logging": ["out_meta"],
             "videoOutput": "no_output",
         }
-        if self.endpoint.dataset_uuid is not None:
-            body["datasetUuid"] = self.endpoint.dataset_uuid
         if self.relay:
             # ADR-0034 (relayed ad-hoc pipelines): the instance runs the pop in the cloud
             body["relay"] = True
@@ -699,6 +697,10 @@ class SessionBackend(WorkerBackend):
             query_params['videoMode'] = source.video_mode.value
         if source.is_live is not None:
             query_params["isLive"] = source.is_live
+        if source.is_live and source.paced:
+            # a live upload is not paced unless it says so (AIW-201); an older instance ignores it and paces
+            # every live upload
+            query_params["paced"] = True
         query_params['version'] = source.version_or_default()
         if source.motion_detect is not None:
             query_params.update(source.motion_detect.model_dump(exclude_none=True))

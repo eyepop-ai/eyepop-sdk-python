@@ -9,7 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`TrackingComponent.tracker`** (`Tracker.DEEPSORT` or `Tracker.BOTSORT`) picks the worker's tracker, and the BoT-SORT tracker's settings: `trackHighThreshold`, `trackLowThreshold`, `newTrackThreshold`, `matchThreshold`, `secondMatchThreshold`, `unconfirmedMatchThreshold`, `fuseFirstAssociate`, `useEmbeddings`, `proximityThreshold`, `appearanceThreshold`, `unconfirmedEmbeddingScale` and `outputUnconfirmed` (eyepop-instance#833, eyepop-pipeline#424). `reidModel`, `reidModelUuid`, `maxAgeSeconds` and `agnostic` are shared. Unset, the tracker is the one whose own settings the component sets, and deepsort when it sets neither's; the worker refuses a Pop that sets the other tracker's settings. An unknown tracker raises `ValidationError`. Needs a worker with eyepop-instance#833 and eyepop-pipeline#424; an older worker refuses a Pop that sets any of these.
+- **`TrackingComponent.tracker`** (`Tracker.DEEPSORT` or `Tracker.BOTSORT`) picks the worker's tracker, and the BoT-SORT tracker's settings: `trackHighThreshold`, `trackLowThreshold`, `newTrackThreshold`, `matchThreshold`, `secondMatchThreshold`, `unconfirmedMatchThreshold`, `fuseFirstAssociate`, `useEmbeddings`, `proximityThreshold`, `appearanceThreshold`, `unconfirmedEmbeddingScale` and `outputUnconfirmed` (eyepop-instance#833, eyepop-pipeline#424). `reidModel`, `reidModelUuid`, `maxAgeSeconds` and `agnostic` are shared. Unset, the tracker is the one whose own settings the component sets, and deepsort when it sets neither's; the worker refuses a Pop that sets the other tracker's settings. An unknown tracker raises `ValidationError`. Needs eyepop-worker 4.34.4 or later (eyepop-instance#833, eyepop-pipeline#424); an older worker refuses a Pop that sets any of these.
+
+### Fixed
+- **The auto-annotate job docs name the model alias as the API takes it**: `eyepop.person:latest`, not `eyepop/person:latest`, which the Dataset API refuses with `422`.
+
+## [4.7.0] - 2026-12-08
+
+### Added
+
+- **Auto-annotate jobs on the data endpoint** (VREE-364): `create_auto_annotate_job`, `list_auto_annotate_jobs`, `get_auto_annotate_job`, `list_auto_annotate_job_items`, `stop_auto_annotate_job`, `resume_auto_annotate_job`, `delete_auto_annotate_job` and `wait_for_auto_annotate_job`, async and sync, with the types `AutoAnnotateJobCreate`, `AutoAnnotateJobFilter`, `AutoAnnotateJobSort`, `AutoAnnotateJob`, `AutoAnnotateJobItem`, `Page` and the enums `AutoAnnotateJobStatus`, `AutoAnnotateJobStopReason`, `AutoAnnotateJobItemStatus`. Needs a Dataset API with auto-annotate jobs. A job's `annotation_source` is the `source` of the annotations it writes. See the README and `examples/auto_annotate_job.py`.
+- **`DataApiError`** (`eyepop.data.data_errors`): the job methods raise it for every non-2xx answer, with `status`, `code` (the API's `detail.code`, e.g. `token_validity_too_short`) and `detail`, instead of `aiohttp.ClientResponseError`.
+- **`include_sources` on `get_asset`**, as on `list_assets`: only annotations with these sources, e.g. a job's `annotation_source`.
+- **`auto_annotate_job_modified` change events**, with `ChangeEvent.auto_annotate_job_uuid`, reach account and dataset event handlers.
+
+### Deprecated
+
+- `auto_annotate_dataset_version` warns `DeprecationWarning`: use `create_auto_annotate_job`.
+
+### Fixed
+
+- **A data endpoint with an API key got a token for the key's own account, not for `account_id`**: auto-annotate jobs in another account the key can reach were refused with `403 token_account_mismatch`. With `account_id` (or `EYEPOP_ACCOUNT_UUID`) set, the endpoint now asks the compute API for a token for that account, as the worker endpoint does.
+- **Events stopped for good when the server closed the events socket cleanly**: the endpoint kept the closed socket, never reconnected, and registering a dataset event handler raised. It now reconnects as after a dropped connection, and (un)subscribing skips a closed socket.
+- **Account event handlers were never called**: `add_account_event_handler` registered them, but every account event was dropped. They now receive dataset, workflow and auto-annotate job events.
+
+## [4.6.0] - 2026-12-07
+
+### Changed
+
+- A live upload is not paced unless it says so (AIW-201): new `paced` parameter on `upload` and `upload_stream`, async and sync. Needs eyepop-worker 4.34.0 or later. An older worker paces every live upload unless it is marked real time, and one before 4.31.2 paces every live upload: it refuses `realTime`, so the SDK sends the upload again without it, logs a warning once and leaves it off later live uploads of the endpoint. The pipeline used to pace every live upload to its own timestamps unless it was marked real time, so a camera stream kept every stall in the sender as permanent latency (on opa-u-2, a 2 s stall kept 1.49 s of lag on every later result, to the end of the stream). Client impact:
+  - A local file uploaded live (`upload(path, is_live=True)`) keeps playing at its own pace: the SDK sets `paced` for it. `paced=False` sends it unpaced.
+  - A stream uploaded live (`upload_stream(..., is_live=True)`) is no longer paced unless you pass `paced=True`. Pass it for a recording you send as live, or it plays as fast as it uploads.
+  - `real_time` on `upload_stream` is deprecated and no longer needed: `real_time=True` means unpaced, and a stream with a `real_time` attribute that is `True` (such as `rtsp_relay_stream()`) is still not paced; `real_time=False` on a live upload means paced. `paced=True` without `is_live=True` raises `ValueError`, and so does passing `paced` and `real_time` with the same value (`True` and `True`, or `False` and `False`), which contradicts itself.
+  - Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any other live upload, so an older pipeline API, which paces a live upload unless told it is real time, does not pace it either. Never both. A pipeline API from before eyepop-instance#856 refuses `paced` (`invalid_request`, `unknown field "paced"`): the SDK sends that upload again without it, and every later paced live upload of the endpoint, and logs a warning once; that pipeline API paces it anyway.
+  - A worker session, including local mode against an on-premise instance, sends the query parameter `paced=True` next to `isLive` for a paced live upload, and no longer sends `realTime` (the unreleased change of #354). Needs eyepop-instance#856 and eyepop-pipeline#507; an older instance ignores `paced` and paces every live upload, as before.
+
+## [4.5.1] - 2026-12-06
+
+### Removed
+
+- **`dataset_uuid=` on worker endpoints** (SDK-35): `EyePopSdk.workerEndpoint`, `sync_worker`, `async_worker` and `WorkerEndpoint` no longer take it. It was never officially supported. A worker session sent it as `datasetUuid` on `POST /pipelines`, which eyepop-instance no longer accepts, so it silently wrote nothing; pipeline mode refused it. A caller still passing it now gets `TypeError`. The Data API's `dataset_uuid` arguments are unchanged. `examples/pop_demo.py` loses `--dataset-uuid`.
+
+### Fixed
+
+- **`Pop` rejected 10 of the 12 builtin pops** (#241). The builtin pops carry the legacy `tracing` component, which the worker reads as a tracking component. `Pop` now accepts it as `TracingComponent`, a `TrackingComponent` that keeps its `tracing` spelling when sent back, and `PopComponentType.TRACING` is back.
+- **`PopForwardOperator.type` is optional**, as it is on the worker, which forwards the full frame when it is unset. The builtin pops send an operator with only `includeClasses`.
 
 ## [4.5.0] - 2026-12-02
 

@@ -71,33 +71,47 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
         result = endpoint.upload_stream(file, 'image/jpeg').predict()
 ```
 
-### Live streams sent as they are captured
+### Live uploads: paced or as captured
 
-A live upload (`upload_stream(..., is_live=True)`) is paced by the pipeline to its own timestamps, so a
-recorded file sent as live plays at its own speed. A stream you send as it is captured, such as a camera's
-live MPEG-TS read from a pipe, is real time already: pass `real_time=True` and the pipeline does not pace
-it again. Paced, a real-time stream keeps the length of any stall in the sender, a network hiccup or a slow
-first frame, on its latency for the rest of the stream (eyepop-pipeline#480: one 0.5 s stall left every
-later frame 0.5 s late).
+A live upload (`is_live=True`) is not paced by the pipeline unless it says so (AIW-201). A stream you send as
+it is captured, such as a camera's live MPEG-TS read from a pipe, is real time already; paced again to its
+own timestamps, it would keep the length of any stall in the sender, a network hiccup or a slow first frame,
+on its latency for the rest of the stream (one 0.5 s stall left every later frame 0.5 s late). A recording
+sent as live has to be paced instead, or it plays as fast as it uploads: `paced=True` says so.
 
 ```python
 with EyePopSdk.sync_worker(pop=pop) as endpoint:
     camera = subprocess.Popen(['ffmpeg', '-i', 'rtsp://camera/stream', '-c', 'copy', '-f', 'mpegts', '-'],
                               stdout=subprocess.PIPE)
-    job = endpoint.upload_stream(camera.stdout, 'video/mp2t', is_live=True, real_time=True)
+    job = endpoint.upload_stream(camera.stdout, 'video/mp2t', is_live=True)  # as captured: not paced
     while result := job.predict():
         print(result)
+
+    recording = endpoint.upload('recording.mp4', is_live=True)  # a file: paced by default
+    with open('recording.ts', 'rb') as file:
+        replay = endpoint.upload_stream(file, 'video/mp2t', is_live=True, paced=True)
+        while result := replay.predict():  # read in the background: drain it before the file closes;
+            # an upload, live or not, ends at the end of its file
+            print(result)
 ```
 
-- `real_time=True` needs `is_live=True`; without it, it raises `ValueError`. `real_time=False` and leaving it unset are fine on any upload.
-- Unset, it is off, except for a stream that says it is real time itself with a `real_time` attribute
-  that is `True`: `eyepop.relay.RtspRelayStream` (from `rtsp_relay_stream()`) does, so a relayed camera
-  is marked without asking. Never set it on a recorded file: unpaced, it plays as fast as it uploads.
-- Pipeline mode sends it as `"realTime": true` with the live upload's `setSource`, which needs
-  eyepop-worker 4.31.2 or later. An older pipeline API refuses the member; the SDK then sends the
-  upload again without it, as every later live upload on the endpoint, and logs a warning once. None of the
-  stream is read before the pipeline API takes the source, so the retry loses no bytes.
-- A worker session does not send it.
+- `upload(..., is_live=True)` of a local file is paced unless you pass `paced=False`.
+  `upload_stream(..., is_live=True)` is not paced unless you pass `paced=True`.
+- `paced=True` needs `is_live=True`; without it, it raises `ValueError`. `paced=False` and leaving it unset are fine on any upload.
+- `real_time` on `upload_stream` is deprecated and no longer needed: `real_time=True` is the same as
+  `paced=False`, and `real_time=False` on a live upload the same as `paced=True`. Both together with the same
+  value (`paced=True, real_time=True` or `paced=False, real_time=False`) contradict each other and raise `ValueError`. A stream with a `real_time` attribute that is `True`, such as `eyepop.relay.RtspRelayStream`
+  (from `rtsp_relay_stream()`), is not paced unless you pass `paced=True`.
+- Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any
+  other live upload, so an older pipeline API that paces every live upload unless told otherwise does not pace
+  it either (`realTime` needs eyepop-worker 4.31.2 or later). Never both. A pipeline API from before
+  eyepop-instance#856 refuses `paced`; the SDK then sends the upload again without it, as every later paced
+  live upload on the endpoint, and logs a warning once: that pipeline API paces it anyway. An older pipeline
+  API that refuses `realTime` is handled the same way, and paces the upload. None of the stream is read
+  before the pipeline API takes the source, so a retry loses no bytes.
+- A worker session, including local mode against an on-premise instance, sends the query parameter
+  `paced=true` next to `isLive` for a paced live upload, and nothing for any other (eyepop-instance#856).
+  An instance that predates it paces every live upload, as before.
 
 ### URLs (HTTP, RTSP, RTMP)
 
@@ -326,7 +340,7 @@ with EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop) as endpoint:
 A worker endpoint runs its jobs on the pipeline API by default, not on a worker session. Pass
 `is_pipeline_mode=False`, or set `EYEPOP_PIPELINE_MODE=false`, to use a worker session, which is deprecated and warns with a `DeprecationWarning`; the argument
 wins over the environment. Code that names a session (a `pop_id` other than `"transient"`, `session_uuid`,
-`session_name`, `pipeline_image`, `pipeline_version`, `dataset_uuid`, or `EYEPOP_SESSION_UUID` in the
+`session_name`, `pipeline_image`, `pipeline_version`, or `EYEPOP_SESSION_UUID` in the
 environment) raises `ValueError` in pipeline mode and needs the opt-out. Pass `pop=` (or call `set_pop()` before the first job): a job with no pop
 raises `ValueError`, since a pipeline with no pop runs nothing.
 
@@ -389,7 +403,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 |---|---|
 | `upload`, `upload_group` | Files up to 8 MiB go in one message (`EYEPOP_COMBINED_UPLOAD_MAX_BYTES`), larger ones in chunks. |
 | `upload_stream`, `upload_stream_group`, `upload(is_live=True)` | Sent in chunks as the pipeline reads them. |
-| `real_time` (`upload_stream` with `is_live=True`) | Sent as `realTime` with the live upload's `setSource`, and the pipeline does not pace the upload to its timestamps. Needs eyepop-worker 4.31.2 or later: an older pipeline API refuses it, and the SDK sends the upload again without it and warns once. |
+| `paced` (`upload`, `upload_stream` with `is_live=True`), deprecated `real_time` (`upload_stream` only) | A paced live upload sends `paced` with its `setSource`, any other live upload `realTime`, never both; the pipeline paces only the first to its timestamps. `realTime` needs eyepop-worker 4.31.2 or later, `paced` eyepop-instance#856: an older pipeline API refuses either, and the SDK sends the upload again without it and warns once. |
 | `load_from`, `load_from_group`, `load_asset` | Supported. An `rtsp://` or `rtmp://` url is live. |
 | `params`, `roi`, `camera`, `fps` | Supported. |
 | `target_resolution` | Sent with `setSource` as `targetResolution`. Needs a worker with eyepop-pipeline target resolution (AIW-190); an older one ignores it. |
@@ -403,7 +417,6 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `pipeline_get/post/patch/delete`, `dev_mode_base_url`, `dev_mode_pipeline_base_url` | Raise `NotImplementedError`: there is no worker session. |
 | `api_key`, `access_token` | An API key is exchanged at the compute API and never sent to the pipeline API; an access token is sent as given. |
 | a `pop_id` other than `"transient"`, `session_uuid`, `session_name`, `pipeline_image`, `pipeline_version` | Raise `ValueError` at construction. |
-| `dataset_uuid` | Raises `ValueError` at construction until the pipeline API writes to datasets (AWSU-316). |
 | Prediction version | The pipeline API's own (V3); none is sent. |
 
 **Errors.** A source that ends with an error raises `PipelineSourceException` (a `ValueError`) from
@@ -695,6 +708,63 @@ async def main():
 
 asyncio.run(main())
 ```
+
+### Auto-annotate jobs
+
+An auto-annotate job annotates a dataset version's assets with a model alias (or `ep_model` with
+`source_model_uuid`), runs in the background and can be watched, stopped and resumed. Its assets are fixed when
+it is created: the accepted assets matching `filter`, in `sort` order, at most `max_assets`. It stops by itself
+once it has consumed `max_milli_compute_units`. When its version is frozen it carries on in the new modifiable
+version, and `dataset_version` says which one it writes to.
+
+```python
+import asyncio
+
+from eyepop import EyePopSdk
+from eyepop.data.data_errors import DataApiError
+from eyepop.data.data_types import AutoAnnotateJobCreate, AutoAnnotateJobFilter, AutoAnnotateJobItemStatus
+
+async def main():
+    async with EyePopSdk.async_data(disable_ws=False) as endpoint:
+        job = await endpoint.create_auto_annotate_job(
+            'your-dataset-uuid',
+            AutoAnnotateJobCreate(
+                auto_annotate='eyepop.person:latest',
+                filter=AutoAnnotateJobFilter(partitions=['train']),
+                max_assets=100,
+                max_milli_compute_units=500,
+            ),
+        )
+        job = await endpoint.wait_for_auto_annotate_job(job.uuid, timeout=3600)
+        print(job.status, job.stop_reason, job.succeeded_assets, job.consumed_milli_compute_units)
+
+        failed = await endpoint.list_auto_annotate_job_items(job.uuid, status=AutoAnnotateJobItemStatus.failed)
+        for item in failed.items:
+            print(item.asset_uuid, item.error)
+
+        # The annotation the job wrote, even when another one is the asset's default
+        succeeded = await endpoint.list_auto_annotate_job_items(job.uuid, status=AutoAnnotateJobItemStatus.succeeded)
+        for item in succeeded.items:
+            asset = await endpoint.get_asset(item.asset_uuid, dataset_version=job.dataset_version,
+                                             include_annotations=True, include_sources=[job.annotation_source])
+
+asyncio.run(main())
+```
+
+- `list_auto_annotate_jobs(dataset_uuid, status=...)` and `list_auto_annotate_job_items(job_uuid, status=...)`
+  return a `Page` with `items`, `total`, `limit` and `offset`.
+- `stop_auto_annotate_job` asks the job to stop; it ends `stopped` once its in-flight assets are done.
+  `resume_auto_annotate_job` restarts a stopped job, and `delete_auto_annotate_job` deletes a finished job's record
+  (its annotations stay).
+- With `disable_ws=False`, `auto_annotate_job_modified` change events (with `auto_annotate_job_uuid`) reach the
+  account and dataset event handlers, and `wait_for_auto_annotate_job` reacts to them; otherwise it polls.
+- Every non-2xx answer raises `DataApiError` with `status`, `code` (e.g. `token_validity_too_short`,
+  `job_token_refused`) and `detail`. A job needs a token valid for a while: an endpoint with an API key refreshes
+  its token once and retries when the API answers `token_validity_too_short`. An endpoint given an access token
+  raises it; refresh the token and retry.
+- `auto_annotate_dataset_version` is deprecated in favour of jobs.
+
+See [examples/auto_annotate_job.py](examples/auto_annotate_job.py).
 
 ### Batch dataset evaluation
 

@@ -89,3 +89,55 @@ def test_a_tracking_component_without_a_tracker_sends_none():
 def test_an_unknown_tracker_is_rejected():
     with pytest.raises(ValidationError):
         TrackingComponent(tracker="sort")
+
+
+def test_pop_reads_the_legacy_tracing_component_the_builtin_pops_carry():
+    pop = Pop.model_validate(
+        {
+            "components": [
+                {
+                    "type": "inference",
+                    "ability": "eyepop.person:latest",
+                    "forward": {
+                        "operator": {"type": "crop"},
+                        "targets": [{"type": "tracing", "reidModel": "eyepop.person.reid:latest"}],
+                    },
+                }
+            ]
+        }
+    )
+
+    tracing = pop.model_dump(exclude_none=True)["components"][0]["forward"]["targets"][0]
+    assert tracing == {"type": "tracing", "reidModel": "eyepop.person.reid:latest"}
+
+
+def test_pop_reads_a_forward_operator_that_names_no_type():
+    pop = Pop.model_validate(
+        {
+            "components": [
+                {
+                    "type": "inference",
+                    "ability": "eyepop.common-objects:latest",
+                    "forward": {"operator": {"includeClasses": ["person"]}, "targets": []},
+                }
+            ]
+        }
+    )
+
+    operator = pop.model_dump(exclude_none=True)["components"][0]["forward"]["operator"]
+    assert operator == {"includeClasses": ["person"]}
+
+
+def test_a_select_operator_still_requires_its_select_block():
+    with pytest.raises(ValidationError):
+        Pop.model_validate(
+            {
+                "components": [
+                    {
+                        "type": "inference",
+                        "ability": "eyepop.common-objects:latest",
+                        "forward": {"operator": {"type": "select_crop"}, "targets": []},
+                    }
+                ]
+            }
+        )

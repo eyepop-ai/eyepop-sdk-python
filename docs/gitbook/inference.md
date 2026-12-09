@@ -30,33 +30,47 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
         result = endpoint.upload_stream(file, "image/jpeg").predict()
 ```
 
-### Live streams sent as they are captured
+### Live uploads: paced or as captured
 
-A live upload (`upload_stream(..., is_live=True)`) is paced by the pipeline to its own timestamps, so a
-recorded file sent as live plays at its own speed. A stream you send as it is captured, such as a camera"s
-live MPEG-TS read from a pipe, is real time already: pass `real_time=True` and the pipeline does not pace
-it again. Paced, a real-time stream keeps the length of any stall in the sender, a network hiccup or a slow
-first frame, on its latency for the rest of the stream (one 0.5 s stall left every
-later frame 0.5 s late).
+A live upload (`is_live=True`) is not paced by the pipeline unless it says so (AIW-201). A stream you send as
+it is captured, such as a camera's live MPEG-TS read from a pipe, is real time already; paced again to its
+own timestamps, it would keep the length of any stall in the sender, a network hiccup or a slow first frame,
+on its latency for the rest of the stream (one 0.5 s stall left every later frame 0.5 s late). A recording
+sent as live has to be paced instead, or it plays as fast as it uploads: `paced=True` says so.
 
 ```python
 with EyePopSdk.sync_worker(pop=pop) as endpoint:
     camera = subprocess.Popen(["ffmpeg", "-i", "rtsp://camera/stream", "-c", "copy", "-f", "mpegts", "-"],
                               stdout=subprocess.PIPE)
-    job = endpoint.upload_stream(camera.stdout, "video/mp2t", is_live=True, real_time=True)
+    job = endpoint.upload_stream(camera.stdout, "video/mp2t", is_live=True)  # as captured: not paced
     while result := job.predict():
         print(result)
+
+    recording = endpoint.upload("recording.mp4", is_live=True)  # a file: paced by default
+    with open("recording.ts", "rb") as file:
+        replay = endpoint.upload_stream(file, "video/mp2t", is_live=True, paced=True)
+        while result := replay.predict():  # read in the background: drain it before the file closes;
+            # an upload, live or not, ends at the end of its file
+            print(result)
 ```
 
-- `real_time=True` needs `is_live=True`; without it, it raises `ValueError`. `real_time=False` and leaving it unset are fine on any upload.
-- Unset, it is off, except for a stream that says it is real time itself with a `real_time` attribute
-  that is `True`: `eyepop.relay.RtspRelayStream` (from `rtsp_relay_stream()`) does, so a relayed camera
-  is marked without asking. Never set it on a recorded file: unpaced, it plays as fast as it uploads.
-- Pipeline mode sends it as `"realTime": true` with the live upload"s `setSource`, which needs
-  eyepop-worker 4.31.2 or later. An older pipeline API refuses the member; the SDK then sends the
-  upload again without it, as every later live upload on the endpoint, and logs a warning once. None of the
-  stream is read before the pipeline API takes the source, so the retry loses no bytes.
-- A worker session does not send it.
+- `upload(..., is_live=True)` of a local file is paced unless you pass `paced=False`.
+  `upload_stream(..., is_live=True)` is not paced unless you pass `paced=True`.
+- `paced=True` needs `is_live=True`; without it, it raises `ValueError`. `paced=False` and leaving it unset are fine on any upload.
+- `real_time` on `upload_stream` is deprecated and no longer needed: `real_time=True` is the same as
+  `paced=False`, and `real_time=False` on a live upload the same as `paced=True`. Both together with the same
+  value (`paced=True, real_time=True` or `paced=False, real_time=False`) contradict each other and raise `ValueError`. A stream with a `real_time` attribute that is `True`, such as `eyepop.relay.RtspRelayStream`
+  (from `rtsp_relay_stream()`), is not paced unless you pass `paced=True`.
+- Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any
+  other live upload, so an older pipeline API that paces every live upload unless told otherwise does not pace
+  it either (`realTime` needs eyepop-worker 4.31.2 or later). Never both. A pipeline API from before
+  eyepop-instance#856 refuses `paced`; the SDK then sends the upload again without it, as every later paced
+  live upload on the endpoint, and logs a warning once: that pipeline API paces it anyway. An older pipeline
+  API that refuses `realTime` is handled the same way, and paces the upload. None of the stream is read
+  before the pipeline API takes the source, so a retry loses no bytes.
+- A worker session, including local mode against an on-premise instance, sends the query parameter
+  `paced=true` next to `isLive` for a paced live upload, and nothing for any other (eyepop-instance#856).
+  An instance that predates it paces every live upload, as before.
 
 ### URLs
 

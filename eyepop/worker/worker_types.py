@@ -32,6 +32,8 @@ class PopComponentType(enum.StrEnum):
     BASE = "<invalid>"
     FORWARD = "forward"
     INFERENCE = "inference"
+    # the legacy spelling of tracking, still carried by the builtin pops
+    TRACING = "tracing"
     TRACKING = "tracking"
     CONTOUR_FINDER = "contour_finder"
     COMPONENT_FINDER = "component_finder"
@@ -93,7 +95,8 @@ class PopCrop(BaseModel):
 
 
 class PopForwardOperator(BaseModel):
-    type: ForwardOperatorType
+    # left unset the worker forwards the full frame
+    type: ForwardOperatorType | None = None
     includeClasses: list[str] | None = None
     crop: PopCrop | None = None
     select: PopSelect | None = None
@@ -277,6 +280,16 @@ class TrackingComponent(BaseComponent):
     model_config = ConfigDict(extra='forbid')
 
 
+class TracingComponent(TrackingComponent):
+    """The legacy spelling of a tracking component, which the worker reads as one.
+
+    The builtin pops still send `tracing`, so the SDK accepts it and sends it back
+    unchanged rather than rewriting the document.
+    """
+
+    type: Literal[PopComponentType.TRACING] = PopComponentType.TRACING  # pyright: ignore[reportIncompatibleVariableOverride]
+
+
 class ContourType(enum.StrEnum):
     ALL_PIXELS = "all_pixels"
     POLYGON = "polygon"
@@ -306,7 +319,7 @@ class ComponentFinderComponent(BaseComponent):
     model_config = ConfigDict(extra='forbid')
 
 
-DynamicComponent = Annotated[Union[ForwardComponent | InferenceComponent | TrackingComponent | ContourFinderComponent | ComponentFinderComponent], Field(discriminator="type")]
+DynamicComponent = Annotated[Union[ForwardComponent | InferenceComponent | TrackingComponent | TracingComponent | ContourFinderComponent | ComponentFinderComponent], Field(discriminator="type")]
 
 
 class SourceDefaults(BaseModel):
