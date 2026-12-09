@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`TrackingComponent.tracker`** (`Tracker.DEEPSORT` or `Tracker.BOTSORT`) picks the worker's tracker, and the BoT-SORT tracker's settings: `trackHighThreshold`, `trackLowThreshold`, `newTrackThreshold`, `matchThreshold`, `secondMatchThreshold`, `unconfirmedMatchThreshold`, `fuseFirstAssociate`, `useEmbeddings`, `proximityThreshold`, `appearanceThreshold`, `unconfirmedEmbeddingScale` and `outputUnconfirmed` (eyepop-instance#833, eyepop-pipeline#424). `reidModel`, `reidModelUuid`, `maxAgeSeconds` and `agnostic` are shared. Unset, the tracker is the one whose own settings the component sets, and deepsort when it sets neither's; the worker refuses a Pop that sets the other tracker's settings. An unknown tracker raises `ValidationError`. Needs eyepop-worker 4.34.4 or later (eyepop-instance#833, eyepop-pipeline#424); an older worker refuses a Pop that sets any of these.
+
 ### Fixed
 - **The auto-annotate job docs name the model alias as the API takes it**: `eyepop.person:latest`, not `eyepop/person:latest`, which the Dataset API refuses with `422`.
 
