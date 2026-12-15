@@ -46,6 +46,12 @@ POP = Pop(components=[
                     minTrackLengthSeconds=2.0,  # a walk-by lasts longer; shorter tracks are fragments
                     targets=[InferenceComponent(
                         ability=FACE_DETECTOR,
+                        # The relevancy model takes any face the detector reports,
+                        # from 0.5 up, and it also reports the backs of heads and
+                        # jackets there. Embed only the person's one clear face, so a
+                        # walk-by without one gets no vector rather than a wrong one.
+                        confidenceThreshold=0.7,
+                        topK=1,
                         # Cut the face out, rotate it upright, and embed it.
                         forward=CropForward(
                             boxPadding=1.25,
@@ -119,6 +125,7 @@ def main() -> None:
             person = result["objects"][0]
             face_id = find_face_id(person)
             if face_id is None:
+                print(f"{result['seconds']:7.2f}s  person #{person['trackId']:<3} no clear face, no face-ID")
                 continue
             faces.append({"trackId": person["trackId"], "seconds": result["seconds"], "faceId": face_id})
             print(f"{result['seconds']:7.2f}s  person #{person['trackId']:<3} face-ID with {len(face_id)} dimensions")
