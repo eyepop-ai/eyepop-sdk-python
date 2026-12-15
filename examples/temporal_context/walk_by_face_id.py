@@ -48,9 +48,11 @@ POP = Pop(components=[
                         ability=FACE_DETECTOR,
                         # The relevancy model takes any face the detector reports,
                         # from 0.5 up, and it also reports the backs of heads and
-                        # jackets there. Embed only the person's one clear face, so a
+                        # jackets there. Face-ID needs more than finding a face: below
+                        # 0.8 a face is often small or turned and matches its own
+                        # person poorly. Embed only the person's one clear face, so a
                         # walk-by without one gets no vector rather than a wrong one.
-                        confidenceThreshold=0.7,
+                        confidenceThreshold=0.8,
                         topK=1,
                         # Cut the face out, rotate it upright, and embed it.
                         forward=CropForward(
