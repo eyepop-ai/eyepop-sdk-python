@@ -54,9 +54,9 @@ POP = Pop(components=[
                         # walk-by without one gets no vector rather than a wrong one.
                         confidenceThreshold=0.8,
                         topK=1,
-                        # Cut the face out, rotate it upright, and embed it.
+                        # Cut the face out as the detector boxed it, with no padding,
+                        # rotate it upright, and embed it.
                         forward=CropForward(
-                            boxPadding=1.25,
                             orientationTargetAngle=-90,
                             targets=[InferenceComponent(ability="eyepop.face-id.large:latest")],
                         ),
