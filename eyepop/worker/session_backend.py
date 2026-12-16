@@ -572,8 +572,7 @@ class SessionBackend(WorkerBackend):
                     if e.status not in self.endpoint.retry_handlers:
                         log_requests.exception('unexpected error: %s', e)
                         raise e
-                    if dataset_refusal(e.status, e.message) is not None:
-                        # a source's dataset the instance refuses: asking again does not change it
+                    if _final_dataset_refusal(e):
                         raise e
                     if not await self.endpoint.retry_handlers[e.status](e.status, failed_attempts):
                         log_requests.exception('unexpected error')
@@ -917,6 +916,18 @@ def _asset_body(source: WorkerSource) -> dict[str, Any]:
         body['dataset'] = source.dataset.wire()
     _add_outputs(body, source)
     return body
+
+
+def _final_dataset_refusal(e: aiohttp.ClientResponseError) -> bool:
+    """Whether the instance refused a source's dataset in a way that asking again does not change.
+
+    A 4xx, or a 503 that says `dataset_refused` or `dataset_not_configured`. `dataset_unavailable` is the
+    Dataset API or the history database not answering, worth retrying, so its 503 is asked again as any 503.
+    """
+    refusal = dataset_refusal(e.status, e.message)
+    if refusal is None or refusal.code == 'dataset_unavailable':
+        return False
+    return 400 <= e.status < 500 or e.status == 503
 
 
 def _add_outputs(body: dict[str, Any], source: WorkerSource) -> None:

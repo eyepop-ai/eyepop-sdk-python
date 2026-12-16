@@ -679,7 +679,8 @@ class PipelineBackend(WorkerBackend):
 
         The pipeline API answers a group with motion detection or a recording invalid_request: the pipeline
         forces motion detection off for a group, and a group is still images, which are not recorded to the
-        media cache. A source with `dataset` is checked as check_dataset checks it. `video_mode` is sent with a single upload only, as on a session.
+        media cache. A source with `dataset` is checked as check_dataset checks it. `video_mode` is sent
+        with a single upload only, as on a session.
         """
         if self.endpoint.pop is None:
             raise ValueError('pipeline mode has no pop to run: pass pop= to the endpoint or call set_pop() before a job')

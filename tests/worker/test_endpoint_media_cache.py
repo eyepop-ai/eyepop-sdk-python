@@ -180,6 +180,71 @@ class TestEndpointMediaCache(BaseEndpointTest):
         self.assertEqual(len(mock.requests[('PATCH', patches[0])]), 1)
 
 
+    @aioresponses()
+    async def test_a_dataset_unavailable_is_asked_again_but_a_refusal_is_not(self, mock: aioresponses):
+        # dataset_unavailable is worth retrying: its 503 is asked again as any 503; dataset_refused is not
+        self._setup_worker(mock)
+        source_url = f'{self.test_worker_url}/pipelines/{self.test_pipeline_id}/source?mode=queue&processing=sync'
+        async with EyePopSdk.async_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            mock.patch(source_url, status=503, payload={
+                'error': 'service unavailable', 'reason': 'dataset_unavailable', 'message': 'retry'})
+            self._mock_source(mock)
+            job = await endpoint.load_from(self.test_url, dataset={'uuid': DATASET_UUID})
+            await job.predict()
+            mock.patch(source_url, status=503, payload={
+                'error': 'unprocessable', 'reason': 'dataset_refused', 'message': 'no uploads for this token'})
+            refused = await endpoint.load_from(self.test_url, dataset={'uuid': DATASET_UUID})
+            with pytest.raises(DatasetRecordingException) as raised:
+                await refused.predict()
+        self.assertEqual(raised.value.code, 'dataset_refused')
+        patches = [url for method, url in mock.requests if method == 'PATCH' and url.query.get('mode') == 'queue']
+        self.assertEqual(len(mock.requests[('PATCH', patches[0])]), 3, 'unavailable, its retry, refused')
+
+    @aioresponses()
+    async def test_a_refusal_whose_body_is_not_json_stays_the_http_error(self, mock: aioresponses):
+        self._setup_worker(mock)
+        async with EyePopSdk.async_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            mock.patch(f'{self.test_worker_url}/pipelines/{self.test_pipeline_id}/source?mode=queue&processing=sync',
+                       status=400, body='<html>bad request</html>', content_type='text/html')
+            job = await endpoint.load_from(self.test_url, dataset={'uuid': DATASET_UUID})
+            with pytest.raises(aiohttp.ClientResponseError) as raised:
+                await job.predict()
+        self.assertNotIsInstance(raised.value, DatasetRecordingException)
+        self.assertEqual(raised.value.status, 400)
+
+    @aioresponses()
+    def test_the_sync_endpoint_sends_the_dataset_and_reads_its_status(self, mock: aioresponses):
+        self._setup_worker(mock)
+        with EyePopSdk.sync_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            self._mock_source(mock)
+            endpoint.load_from(self.test_url, dataset=DatasetRecording(uuid=DATASET_UUID, annotate=False)).predict()
+            mock.get(f'{self.test_worker_url}/media/v2.a-recording/dataset', payload={
+                'mediaId': 'v2.a-recording', 'datasetUuid': DATASET_UUID, 'annotate': False, 'popName': 'p',
+                'credential': 'uploader', 'startedAt': '2026-12-15T10:00:00Z', 'endedAt': None,
+                'lastSeenAt': '2026-12-15T10:00:00Z', 'coveredNs': None, 'lostFlushes': 0,
+                'chunks': {'pending': 1, 'done': 0, 'dropped': 0}, 'drops': {}, 'assets': 0, 'bytesUploaded': 0})
+            status = endpoint.dataset_status('v2.a-recording')
+            self._assert_body(mock, {
+                'sourceType': 'URL',
+                'url': self.test_url,
+                'version': DEFAULT_PREDICTION_VERSION,
+                'dataset': {'uuid': DATASET_UUID, 'annotate': False},
+            })
+        self.assertEqual((status.media_id, status.chunks.pending), ('v2.a-recording', 1))
+
+
 def test_an_asset_source_carries_the_dataset():
     body = _asset_body(WorkerSource(asset_uuid='an-asset', dataset=DatasetRecording(uuid=DATASET_UUID,
                                                                                      annotate=False)))

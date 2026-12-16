@@ -46,9 +46,9 @@ class WorkerBackend(ABC):
     @abstractmethod
     async def media_get(self, media_id: str, read: str, params: dict[str, Any],
                         accept: str) -> aiohttp.ClientResponse:
-        """Ask for a read of a recording by its mediaId (`range`, `frame`, `clip` or `dataset`), where this backend reads.
+        """Ask for a read of a recording by its mediaId, where this backend reads.
 
-        A session asks its instance, the pipeline API its own route. The answer is returned whatever its
+        The read is `range`, `frame`, `clip` or `dataset`. A session asks its instance, the pipeline API its own route. The answer is returned whatever its
         status, unread; a 401 is answered once with a fresh credential first.
         """
 

@@ -1197,6 +1197,21 @@ async def test_a_dataset_recording_not_found_raises_with_its_reason(compute: Fak
     assert (raised.value.status, raised.value.reason) == (404, "dataset_recording_not_found")
 
 
+@pytest.mark.parametrize("answer", [
+    (200, {}, b"<html>a proxy's page</html>"),
+    (200, {}, json.dumps({"mediaId": "v1.media-of-a"}).encode()),
+])
+async def test_a_status_answer_that_is_not_one_raises_a_media_read_exception(compute: FakeComputeAPI,
+                                                                             pipeline: FakePipelineAPI,
+                                                                             answer: tuple):
+    pipeline.media_answers = [answer]
+    async with worker(compute) as endpoint:
+        with pytest.raises(MediaReadException, match="not a dataset status") as raised:
+            await endpoint.dataset_status("v1.media-of-a")
+    assert (raised.value.status, raised.value.error) == (200, "invalid_answer")
+    assert raised.value.__cause__ is not None
+
+
 async def test_a_clip_streams_with_its_bounds_and_units(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
     async with worker(compute) as endpoint:
         async with await endpoint.media_clip("v1.a-recording", 2_000, 4_000) as clip:

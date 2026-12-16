@@ -1,4 +1,6 @@
 """The dataset a source is recorded to (eyepop-instance spec 029): the model refuses what the pipeline API refuses."""
+import uuid
+
 import pytest
 from pydantic import ValidationError
 
@@ -49,9 +51,16 @@ def test_a_pop_name_outside_the_tag_grammar_is_refused(pop_name: str, message: s
         DatasetRecording(uuid=DASHLESS, pop_name=pop_name)
 
 
-@pytest.mark.parametrize("value", [DASHLESS, DASHED, "{" + DASHED + "}", "urn:uuid:" + DASHED, DASHED.upper()])
+@pytest.mark.parametrize("value", [DASHLESS, DASHED, "{" + DASHED + "}", "urn:uuid:" + DASHED, "URN:UUID:" + DASHED,
+                                   "Urn:Uuid:" + DASHLESS, DASHED.upper()])
 def test_every_form_of_a_uuid_the_instance_parses_is_taken(value: str):
     assert DatasetRecording(uuid=value).uuid == value
+
+
+def test_a_uuid_object_is_taken_as_its_text():
+    recording = DatasetRecording(uuid=uuid.UUID(DASHED))  # type: ignore[arg-type]
+    assert recording.wire() == {"uuid": DASHED}
+    assert to_dataset({"uuid": uuid.UUID(DASHLESS)}) == recording
 
 
 def test_a_group_and_a_short_retention_are_refused_but_an_asset_keeps_nothing_new():

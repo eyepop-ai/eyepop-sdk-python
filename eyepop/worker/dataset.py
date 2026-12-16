@@ -39,18 +39,27 @@ class DatasetRecording(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra='forbid')
 
-    uuid: str = Field(description="The dataset's uuid: hyphenated, 32 hex digits, braced or urn:uuid:.")
+    uuid: str = Field(description="The dataset's uuid: hyphenated, 32 hex digits, braced or urn:uuid:, or a "
+                                  "uuid.UUID, sent as its text.")
     annotate: bool | None = Field(default=None, description="Whether the predictions are attached to each asset "
                                                             "as an auto-annotation; the server's default, true, "
                                                             "when None.")
     pop_name: str | None = Field(default=None, alias='popName',
                                  description="The pop's name in the annotation's label, pop:<pop_name>.")
 
+    @field_validator('uuid', mode='before')
+    @classmethod
+    def _uuid_object_as_text(cls, value: Any) -> Any:
+        return str(value) if isinstance(value, uuid.UUID) else value
+
     @field_validator('uuid')
     @classmethod
     def _uuid_is_a_uuid(cls, value: str) -> str:
+        # Go's uuid.Parse takes the urn:uuid: prefix in any case; Python's uuid.UUID only in lower case.
+        # The value is sent as given.
+        text = 'urn:uuid:' + value[9:] if value[:9].lower() == 'urn:uuid:' else value
         try:
-            uuid.UUID(value)
+            uuid.UUID(text)
         except ValueError:
             raise ValueError(f'dataset.uuid {value!r} is not a uuid') from None
         return value

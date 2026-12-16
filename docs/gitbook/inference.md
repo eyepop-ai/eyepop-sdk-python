@@ -242,8 +242,10 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   Dataset API refused the caller's uploads), `dataset_unavailable` (worth retrying) or
   `dataset_not_configured` (the server keeps no dataset recordings), the server's `message`, and on a
   session the instance's HTTP `status`. It is a `PipelineCommandException`, so a pipeline-mode caller
-  that catches those catches it too. The SDK does not ask again on its own, though the status is 503. The
-  pipeline API refuses a source with `dataset` it cannot record at all with `invalid_request`, a plain
+  that catches those catches it too. A session asks again after a 503 `dataset_unavailable`, as after
+  any 503, within `EYEPOP_MAX_RETRY_TIME_SECS`, and raises it once that runs out; it does not ask again
+  after `dataset_refused` or `dataset_not_configured`, which asking again does not change. Pipeline mode
+  raises each at once. The pipeline API refuses a source with `dataset` it cannot record at all with `invalid_request`, a plain
   `PipelineCommandException`.
 - An asset source (`load_asset`) takes `dataset` and records nothing new.
 - A group raises `ValueError` at submission, in either mode: it is still images and is not recorded.
