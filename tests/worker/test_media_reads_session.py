@@ -116,6 +116,29 @@ class TestMediaReadsOnASession(BaseEndpointTest):
         self.assertEqual(helper['headers']['Accept'], 'image/jpeg')
 
     @aioresponses()
+    async def test_a_dataset_status_reads_from_the_instance(self, mock: aioresponses):
+        self._setup_worker(mock)
+        async with EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
+                                          pop_id=self.test_eyepop_pop_id) as endpoint:
+            mock.get(self._media_url('dataset'), payload={
+                'mediaId': MEDIA_ID, 'datasetUuid': '06b22d20-3f8f-776b-8000-6951157417ea', 'annotate': True,
+                'popName': 'sdk-py', 'credential': 'uploader', 'startedAt': '2026-12-15T10:00:00Z',
+                'endedAt': '2026-12-15T10:05:00Z', 'lastSeenAt': '2026-12-15T10:05:00Z', 'coveredNs': 5_000,
+                'lostFlushes': 0, 'chunks': {'pending': 0, 'done': 1, 'dropped': 0}, 'drops': {}, 'assets': 1,
+                'bytesUploaded': 2048})
+            mock.get(self._media_url('dataset'), status=503, payload={
+                'error': 'unavailable', 'reason': 'dataset_not_configured', 'message': 'no dataset recordings'})
+            status = await endpoint.dataset_status(MEDIA_ID)
+            self.assertEqual((status.credential, status.chunks.done, status.bytes_uploaded), ('uploader', 1, 2048))
+            self.assertIsNotNone(status.ended_at)
+            with self.assertRaises(MediaReadException) as raised:
+                await endpoint.dataset_status(MEDIA_ID)
+            self.assertEqual((raised.exception.status, raised.exception.reason), (503, 'dataset_not_configured'))
+        (_, kwargs), _ = self._reads(mock, 'dataset')
+        self.assertEqual(kwargs['headers']['Accept'], 'application/json')
+        self.assertEqual(kwargs['headers']['Authorization'], f'Bearer {self.test_access_token}')
+
+    @aioresponses()
     async def test_a_clip_reports_its_bounds_and_no_units(self, mock: aioresponses):
         self._setup_worker(mock)
         async with EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,

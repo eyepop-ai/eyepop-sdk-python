@@ -10,9 +10,11 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from eyepop import EyePopSdk
 from eyepop.exceptions import (
+    DatasetRecordingException,
     MediaReadException,
     PipelineCommandException,
     PipelineSocketClosedException,
@@ -20,6 +22,7 @@ from eyepop.exceptions import (
     PopConfigurationException,
 )
 from eyepop.settings import settings
+from eyepop.worker.dataset import DatasetRecording, DatasetStatus
 from eyepop.worker.pipeline_backend import PipelineBackend
 from eyepop.worker.worker_endpoint import WorkerEndpoint
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _UploadSource
@@ -363,6 +366,69 @@ async def test_a_group_is_not_recorded_in_pipeline_mode(compute: FakeComputeAPI,
         with pytest.raises(ValueError, match="group"):
             await endpoint.load_from_group(["https://images.example/a.jpg", "https://images.example/b.jpg"],
                                            media_cache_reencode=True)
+
+
+DATASET_UUID = "06b22d203f8f776b80006951157417ea"
+
+
+async def test_a_dataset_is_sent_and_its_job_gets_the_media_id(compute: FakeComputeAPI, pipeline: FakePipelineAPI,
+                                                               image: Path):
+    # dataset goes as the instance's member, popName in its wire name, without a warning; the pipeline API
+    # records it for 3600 s without mediaCacheSeconds, so its start carries a mediaId (spec 029)
+    async with worker(compute) as endpoint:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            recorded = await endpoint.load_from("https://videos.example/a.mp4", dataset=DatasetRecording(
+                uuid=DATASET_UUID, annotate=True, pop_name="sdk-py"))
+            await predictions(recorded)
+            from_dict = await endpoint.upload(str(image), media_cache_seconds=600,
+                                              dataset={"uuid": DATASET_UUID, "annotate": False})
+            await predictions(from_dict)
+            plain = await endpoint.load_from("https://images.example/b.jpg")
+            await predictions(plain)
+    sources = pipeline.sockets[0].sources
+    assert sources[0]["dataset"] == {"uuid": DATASET_UUID, "annotate": True, "popName": "sdk-py"}
+    assert "mediaCacheSeconds" not in sources[0], "the pipeline API's default retention"
+    assert sources[1]["dataset"] == {"uuid": DATASET_UUID, "annotate": False}
+    assert sources[1]["mediaCacheSeconds"] == 600
+    assert "dataset" not in sources[2]
+    assert recorded.media_id is not None and from_dict.media_id is not None
+    assert plain.media_id is None
+
+
+async def test_an_asset_source_takes_a_dataset(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    # the pipeline API accepts it and records nothing new, whatever the retention
+    async with worker(compute) as endpoint:
+        await predictions(await endpoint.load_asset("an-asset", media_cache_seconds=60,
+                                                    dataset={"uuid": DATASET_UUID}))
+    assert pipeline.sockets[0].sources[0]["dataset"] == {"uuid": DATASET_UUID}
+
+
+async def test_a_dataset_the_pipeline_api_refuses_is_refused_before_it_is_sent(compute: FakeComputeAPI,
+                                                                              pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        with pytest.raises(ValueError, match="dataset is not taken for a group"):
+            await endpoint.load_from_group(["https://images.example/a.jpg", "https://images.example/b.jpg"],
+                                           dataset={"uuid": DATASET_UUID})
+        with pytest.raises(ValueError, match="below the 600 a source with dataset needs"):
+            await endpoint.load_from("https://videos.example/a.mp4", media_cache_seconds=599,
+                                     dataset={"uuid": DATASET_UUID})
+        with pytest.raises(ValidationError, match="not a uuid"):
+            await endpoint.load_from("https://videos.example/a.mp4", dataset={"uuid": "not-a-dataset"})
+    assert pipeline.set_sources == []
+
+
+async def test_the_pipeline_apis_dataset_refusal_ends_the_job(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    # the pipeline API answers the setSource dataset_refused (the Dataset API refused the caller's uploads)
+    # or dataset_unavailable: the job raises it, and is not sent again
+    pipeline.refusals = ["dataset_refused"]
+    async with worker(compute) as endpoint:
+        job = await endpoint.load_from("https://videos.example/a.mp4", dataset={"uuid": DATASET_UUID})
+        with pytest.raises(DatasetRecordingException) as raised:
+            await predictions(job)
+    assert (raised.value.code, raised.value.status) == ("dataset_refused", None)
+    assert isinstance(raised.value, PipelineCommandException), "a pipeline-mode caller that catches those"
+    assert len(pipeline.set_sources) == 1
 
 
 async def test_motion_detection_is_sent_with_the_set_source(compute: FakeComputeAPI, pipeline: FakePipelineAPI,
@@ -1092,6 +1158,43 @@ async def test_a_recording_reads_from_the_pipeline_api_by_its_media_id(compute: 
     assert reads[1].accept == "image/jpeg" and reads[2].accept == "image/png"
     # the prediction's timestamp, and the smallest box of whole pixels that holds the object's
     assert reads[3].query == {"timestamp": str(first["timestamp"]), "bbox": "10,20,31,40"}
+
+
+DATASET_STATUS = {
+    "mediaId": "v1.media-of-a", "datasetUuid": "06b22d20-3f8f-776b-8000-6951157417ea", "annotate": True,
+    "popName": "sdk-py", "credential": "caller", "startedAt": "2026-12-15T10:00:00Z", "endedAt": None,
+    "lastSeenAt": "2026-12-15T10:03:00Z", "coveredNs": 42000000000, "lostFlushes": 0,
+    "chunks": {"pending": 2, "done": 5, "dropped": 3}, "drops": {"media_expired": 2, "dataset_refused": 1},
+    "assets": 5, "bytesUploaded": 5242880,
+}
+
+
+async def test_a_dataset_recordings_status_reads_from_the_pipeline_api(compute: FakeComputeAPI,
+                                                                       pipeline: FakePipelineAPI):
+    pipeline.dataset_status = DATASET_STATUS
+    async with worker(compute) as endpoint:
+        status = await endpoint.dataset_status("v1.media-of-a")
+    assert isinstance(status, DatasetStatus)
+    assert (status.media_id, status.dataset_uuid, status.annotate, status.pop_name, status.credential) == (
+        "v1.media-of-a", "06b22d20-3f8f-776b-8000-6951157417ea", True, "sdk-py", "caller")
+    assert status.ended_at is None and status.started_at.isoformat() == "2026-12-15T10:00:00+00:00"
+    assert (status.covered_ns, status.lost_flushes, status.assets, status.bytes_uploaded) == (
+        42000000000, 0, 5, 5242880)
+    assert (status.chunks.pending, status.chunks.done, status.chunks.dropped) == (2, 5, 3)
+    assert status.drops == {"media_expired": 2, "dataset_refused": 1}
+    read = pipeline.media_reads[0]
+    assert (read.media_id, read.read, read.accept, read.query) == ("v1.media-of-a", "dataset", "application/json", {})
+    assert read.authorization == "Bearer minted-1"
+
+
+async def test_a_dataset_recording_not_found_raises_with_its_reason(compute: FakeComputeAPI,
+                                                                    pipeline: FakePipelineAPI):
+    body = json.dumps({"error": "not found", "reason": "dataset_recording_not_found", "message": "none"}).encode()
+    pipeline.media_answers = [(404, {}, body)]
+    async with worker(compute) as endpoint:
+        with pytest.raises(MediaReadException) as raised:
+            await endpoint.dataset_status("v1.media-of-a")
+    assert (raised.value.status, raised.value.reason) == (404, "dataset_recording_not_found")
 
 
 async def test_a_clip_streams_with_its_bounds_and_units(compute: FakeComputeAPI, pipeline: FakePipelineAPI):

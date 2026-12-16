@@ -17,8 +17,10 @@ from eyepop.exceptions import (
     PopConfigurationException,
     PopNotReachableException,
     PopNotStartedException,
+    dataset_refusal,
 )
 from eyepop.settings import settings
+from eyepop.worker.dataset import check_dataset
 from eyepop.worker.load_balancer import EndpointLoadBalancer
 from eyepop.worker.media import MEDIA_READ_TIMEOUT
 from eyepop.worker.outputs import check_caller_events, check_outputs
@@ -570,6 +572,9 @@ class SessionBackend(WorkerBackend):
                     if e.status not in self.endpoint.retry_handlers:
                         log_requests.exception('unexpected error: %s', e)
                         raise e
+                    if dataset_refusal(e.status, e.message) is not None:
+                        # a source's dataset the instance refuses: asking again does not change it
+                        raise e
                     if not await self.endpoint.retry_handlers[e.status](e.status, failed_attempts):
                         log_requests.exception('unexpected error')
                         raise e
@@ -632,10 +637,15 @@ class SessionBackend(WorkerBackend):
         A relayed pipeline answers in prediction version 4 only, records nothing to the media cache and
         delivers outputs with the cloud's rules (webhooks, the four events the cloud delivers). An upload
         that asks for media_cache_reencode, which a session's upload routes do not take, is warned about.
+        A source's `dataset` is checked as check_dataset checks it; the instance refuses what it cannot honour,
+        raised as DatasetRecordingException for a dataset code (`dataset_not_configured` where it keeps no
+        dataset recordings).
 
         Warned here, when the job is submitted, so that the warning names the caller's line and is given
         once per call, not from the job's task on each attempt.
         """
+        check_dataset(source.dataset, group=source.group, asset=source.asset_uuid is not None,
+                      media_cache_seconds=source.media_cache_seconds)
         if source.uploads and (source.outputs or source.events is not None):
             raise ValueError('outputs and events are not taken for an upload on an instance session: its upload '
                              'route has no source definition. Set them on a url or an asset source '
@@ -669,6 +679,11 @@ class SessionBackend(WorkerBackend):
                 await self._run_patch(job, _asset_body(source))
             else:
                 await self._run_patch(job, _url_body(source))
+        except aiohttp.ClientResponseError as e:
+            refusal = dataset_refusal(e.status, e.message) if source.dataset is not None else None
+            if refusal is not None:
+                raise refusal from e
+            raise
         finally:
             self._running.discard(job)
 
@@ -712,7 +727,7 @@ class SessionBackend(WorkerBackend):
         single_source = uploads[0] if len(uploads) == 1 else None
         no_extra_parts = (source.component_params is None and source.roi is None
                           and source.fps is None and source.camera is None
-                          and source.target_resolution is None)
+                          and source.target_resolution is None and source.dataset is None)
         # Full duplex is only used for a single video upload; an image group is
         # always posted as one sync multipart request.
         needs_full_duplex = (
@@ -807,6 +822,9 @@ def _multipart(source: WorkerSource) -> aiohttp.MultipartWriter:
     if source.target_resolution is not None:
         target_part = mp_writer.append_json(source.target_resolution.model_dump())
         target_part.set_content_disposition('form-data', name='targetResolution', filename='blob')
+    if source.dataset is not None:
+        dataset_part = mp_writer.append_json(source.dataset.wire())
+        dataset_part.set_content_disposition('form-data', name='dataset', filename='blob')
 
     for upload in source.uploads:
         file_part = _file_part(mp_writer, upload)
@@ -847,6 +865,8 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
             body['mediaCacheSeconds'] = source.media_cache_seconds
         if source.media_cache_reencode is not None:
             body['mediaCacheReencode'] = source.media_cache_reencode
+        if source.dataset is not None:
+            body['dataset'] = source.dataset.wire()
         if source.rtsp_force_non_compliant_url is not None:
             body['rtspForceNonCompliantUrl'] = source.rtsp_force_non_compliant_url
         _add_outputs(body, source)
@@ -893,6 +913,8 @@ def _asset_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    if source.dataset is not None:
+        body['dataset'] = source.dataset.wire()
     _add_outputs(body, source)
     return body
 

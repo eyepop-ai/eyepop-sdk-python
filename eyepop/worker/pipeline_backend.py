@@ -29,8 +29,10 @@ from eyepop.exceptions import (
     PipelineSocketClosedException,
     PipelineSourceException,
     PopConfigurationException,
+    command_exception,
 )
 from eyepop.settings import settings
+from eyepop.worker.dataset import check_dataset
 from eyepop.worker.media import MEDIA_READ_TIMEOUT
 from eyepop.worker.outputs import check_caller_events, check_outputs
 from eyepop.worker.worker_backend import WorkerBackend
@@ -606,7 +608,7 @@ class PipelineBackend(WorkerBackend):
             if answer.done():
                 return
             if type_ == 'error':
-                answer.set_exception(PipelineCommandException(message.get('error', ''), message.get('message', '')))
+                answer.set_exception(command_exception(message.get('error', ''), message.get('message', '')))
             else:
                 answer.set_result(message)
             return
@@ -677,7 +679,7 @@ class PipelineBackend(WorkerBackend):
 
         The pipeline API answers a group with motion detection or a recording invalid_request: the pipeline
         forces motion detection off for a group, and a group is still images, which are not recorded to the
-        media cache. `video_mode` is sent with a single upload only, as on a session.
+        media cache. A source with `dataset` is checked as check_dataset checks it. `video_mode` is sent with a single upload only, as on a session.
         """
         if self.endpoint.pop is None:
             raise ValueError('pipeline mode has no pop to run: pass pop= to the endpoint or call set_pop() before a job')
@@ -686,6 +688,8 @@ class PipelineBackend(WorkerBackend):
         if source.group and (source.media_cache_seconds is not None or source.media_cache_reencode is not None):
             raise ValueError('media_cache_seconds and media_cache_reencode are not taken for a group in pipeline mode: '
                              'a group is still images and is not recorded')
+        check_dataset(source.dataset, group=source.group, asset=source.asset_uuid is not None,
+                      media_cache_seconds=source.media_cache_seconds)
         if source.events is not None:
             check_caller_events(source.events, source.still())
         if source.outputs:
@@ -868,7 +872,7 @@ class PipelineBackend(WorkerBackend):
             elif type_ == 'error':
                 if message.get('error') in ('overloaded', 'queue_full'):
                     return message['error']
-                raise PipelineCommandException(message.get('error', ''), message.get('message', ''))
+                raise command_exception(message.get('error', ''), message.get('message', ''))
             elif type_ == 'warning':
                 # the source runs on: say so, and keep it for the caller (media_cache_gop_too_long, spec 024)
                 warning = {'message': message.get('message', '')}
@@ -955,6 +959,8 @@ def _set_source_command(id: str, source: WorkerSource, real_time: bool = True, p
         command['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         command['mediaCacheReencode'] = source.media_cache_reencode
+    if source.dataset is not None:
+        command['dataset'] = source.dataset.wire()
     if source.events is not None:
         command['events'] = list(source.events)
     if source.outputs:

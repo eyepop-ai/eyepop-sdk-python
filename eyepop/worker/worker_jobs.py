@@ -11,6 +11,7 @@ from eyepop.client_session import ClientSession
 from eyepop.data.types.asset import Area
 from eyepop.jobs import Job, JobStateCallback
 from eyepop.worker.camera import Camera
+from eyepop.worker.dataset import DatasetRecording
 from eyepop.worker.media import frame_box, read_frame
 from eyepop.worker.outputs import Output
 from eyepop.worker.worker_types import (
@@ -91,6 +92,8 @@ class WorkerSource:
     camera: Camera | None = None
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
+    dataset: DatasetRecording | None = None
+    """The Dataset API dataset the source is recorded to (eyepop-instance spec 029)."""
     rtsp_force_non_compliant_url: bool | None = None
     outputs: list[Output] | None = None
     """Where the source's results go besides the caller (spec 027)."""
