@@ -165,7 +165,7 @@ a single image). Predictions follow the images: a line with a `group_index` goes
 to that image, N lines for N images go one to each, and any other line goes to
 every image (the pipeline emits no `group_index` today). Needs eyepop-worker
 4.34.22 or later; `upload_group` / `upload_stream_group` with `dataset` on a
-worker session need 4.34.23 or later. See
+worker session need 4.34.25 or later. See
 [Inference](docs/gitbook/inference.md).
 
 ### Batching

@@ -77,7 +77,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     `dataset_not_configured`. A group is recorded too, one
     asset per image: pipeline mode and `load_from_group` need eyepop-worker
     4.34.22 or later, `upload_group` and `upload_stream_group` on a session
-    4.34.23 or later (an older server refuses `dataset` with `invalid_request`). An asset source (`load_asset`) records nothing new.
+    4.34.25 or later (an older server refuses `dataset` with `invalid_request`). An asset source (`load_asset`) records nothing new.
 
     `relay=True` (local mode, a worker session on an on-premise instance
     without a fixed pop) starts the endpoint's pipeline as a relayed one,
@@ -310,7 +310,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         no per-stream content type is sent. `params`, `roi`, and
         `media_cache_seconds` apply once to the whole group. `dataset` records the group, one asset per
         image: a pipeline endpoint needs eyepop-worker 4.34.22 or later, a worker session
-        eyepop-worker 4.34.23 or later (an older instance answers 400 `invalid_request`).
+        eyepop-worker 4.34.25 or later (an older instance answers 400 `invalid_request`).
         """
         if not streams:
             raise ValueError("upload requires at least one source")
@@ -353,7 +353,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         or `motion_detect` (a group is still images); `params`, `roi`, and
         `media_cache_seconds` apply once to the whole group. `dataset` records the group, one asset per
         image: a pipeline endpoint needs eyepop-worker 4.34.22 or later, a worker session
-        eyepop-worker 4.34.23 or later (an older instance answers 400 `invalid_request`).
+        eyepop-worker 4.34.25 or later (an older instance answers 400 `invalid_request`).
         """
         if not locations:
             raise ValueError("upload requires at least one source")

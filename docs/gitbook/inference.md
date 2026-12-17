@@ -253,7 +253,7 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   Recording a group gives one asset per image, with `external_id` `<mediaId>/<i>` and the tags
   `group_index:<i>` and `group_size:<n>`; a group of one is a single image. Predictions follow the images: a line carrying a `group_index` goes to that image, N lines for N images go one to each in order, and any other line goes to every image, even when other lines carry a `group_index`; the pipeline emits no `group_index` today, so the count rule decides in practice.
   Pipeline mode and `load_from_group` on a session need eyepop-worker 4.34.22 or later; `upload_group` and
-  `upload_stream_group` with `dataset` on a session need eyepop-worker 4.34.23 or later. An older server
+  `upload_stream_group` with `dataset` on a session need eyepop-worker 4.34.25 or later. An older server
   refuses a group with `dataset` or `media_cache_seconds` in pipeline mode with `invalid_request` (a plain
   `PipelineCommandException`); on a session an older instance answers a multipart group upload with
   `dataset` 400 `invalid_request` (the instance's HTTP error, as for other non-dataset refusals); a session's
