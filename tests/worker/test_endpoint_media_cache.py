@@ -16,6 +16,7 @@ from eyepop.worker.session_backend import _asset_body, _multipart
 from eyepop.worker.worker_jobs import WorkerSource, _UploadSource
 from eyepop.worker.worker_types import DEFAULT_PREDICTION_VERSION, Pop
 from tests.worker.base_endpoint_test import BaseEndpointTest
+from tests.worker.payload_bytes import payload_bytes
 
 DATASET_UUID = '06b22d203f8f776b80006951157417ea'
 
@@ -275,5 +276,5 @@ async def test_an_upload_carries_the_dataset_as_a_part():
     parts = {part.headers['Content-Disposition'].split('name="')[1].split('"')[0]: part
              for part, _, _ in _multipart(source)._parts}
     assert set(parts) == {'dataset', 'file'}
-    assert json.loads(await parts['dataset'].as_bytes()) == {'uuid': DATASET_UUID, 'popName': 'sdk-py'}
+    assert json.loads(await payload_bytes(parts['dataset'])) == {'uuid': DATASET_UUID, 'popName': 'sdk-py'}
 

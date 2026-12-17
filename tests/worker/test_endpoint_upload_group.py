@@ -13,6 +13,7 @@ import tests
 from eyepop import EyePopSdk
 from eyepop.worker.worker_types import Pop
 from tests.worker.base_endpoint_test import BaseEndpointTest
+from tests.worker.payload_bytes import payload_bytes
 
 
 class TestEndpointUploadGroup(BaseEndpointTest):
@@ -122,7 +123,7 @@ def _part_names(writer: Any) -> list[str]:
 async def _dataset_part(writer: Any) -> Any:
     for part, _, _ in writer._parts:
         if 'name="dataset"' in part.headers['Content-Disposition']:
-            return json.loads(await part.as_bytes())
+            return json.loads(await payload_bytes(part))
     return None
 
 

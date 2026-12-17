@@ -249,7 +249,7 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   `invalid_request`, a plain `PipelineCommandException`.
 - An asset source (`load_asset`) takes `dataset` and records nothing new.
 - A group (`upload_group`, `upload_stream_group`, `load_from_group`) takes `dataset` and `media_cache_seconds`
-  as any source does, in either mode: its `dataset` goes with the group's own source, not with each image.
+  as any source does, in either mode (a relayed session refuses `media_cache_seconds` for a group, as for every source, since it records nothing to the media cache): its `dataset` goes with the group's own source, not with each image.
   Recording a group gives one asset per image, with `external_id` `<mediaId>/<i>` and the tags
   `group_index:<i>` and `group_size:<n>`; a group of one is a single image. Predictions follow the images: a line carrying a `group_index` goes to that image, N lines for N images go one to each in order, and any other line goes to every image, even when other lines carry a `group_index`; the pipeline emits no `group_index` today, so the count rule decides in practice.
   Pipeline mode and `load_from_group` on a session need eyepop-worker 4.34.22 or later; `upload_group` and
