@@ -158,6 +158,14 @@ Image order is preserved end-to-end. A group may contain **up to 16 images**
 (enforced server-side). The pop's ability must be multi-image-capable; a
 single-image ability handed a group returns an error.
 
+A group takes `dataset` and `media_cache_seconds` like any source, and is then
+recorded to the Dataset API dataset: one asset per image (`external_id`
+`<mediaId>/<i>`, tags `group_index:<i>` and `group_size:<n>`; a group of one is
+a single image). Predictions follow the images: a line with a `group_index` goes
+to that image, N lines for N images go one to each, otherwise every line goes to
+every image. Needs eyepop-worker 4.34.22 or later. See
+[Inference](docs/gitbook/inference.md).
+
 ### Batching
 
 Queue multiple uploads, then collect results:

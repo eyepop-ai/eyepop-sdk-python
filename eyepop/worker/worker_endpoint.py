@@ -74,8 +74,9 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     `media_id` reads how it is doing with `dataset_status`. Pipeline mode
     sends it with `setSource`, a worker session (relayed or not) with the
     instance's source; the server refuses what it cannot honour, such as
-    `dataset_not_configured`. A group, which is not recorded, raises
-    ValueError. An asset source (`load_asset`) records nothing new.
+    `dataset_not_configured`. A group is recorded too, one
+    asset per image (eyepop-worker 4.34.22 or later; an older server refuses
+    it with `invalid_request`). An asset source (`load_asset`) records nothing new.
 
     `relay=True` (local mode, a worker session on an on-premise instance
     without a fixed pop) starts the endpoint's pipeline as a relayed one,

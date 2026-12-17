@@ -63,15 +63,14 @@ def test_a_uuid_object_is_taken_as_its_text():
     assert to_dataset({"uuid": uuid.UUID(DASHLESS)}) == recording
 
 
-def test_a_group_and_a_short_retention_are_refused_but_an_asset_keeps_nothing_new():
+def test_a_short_retention_is_refused_but_an_asset_keeps_nothing_new():
     dataset = DatasetRecording(uuid=DASHLESS)
-    check_dataset(dataset, group=False, asset=False, media_cache_seconds=600)
-    check_dataset(dataset, group=False, asset=True, media_cache_seconds=60)
-    check_dataset(None, group=True, asset=False, media_cache_seconds=1)
-    with pytest.raises(ValueError, match="dataset is not taken for a group"):
-        check_dataset(dataset, group=True, asset=False, media_cache_seconds=None)
+    check_dataset(dataset, asset=False, media_cache_seconds=600)
+    check_dataset(dataset, asset=False, media_cache_seconds=None)
+    check_dataset(dataset, asset=True, media_cache_seconds=60)
+    check_dataset(None, asset=False, media_cache_seconds=1)
     with pytest.raises(ValueError, match="below the 600"):
-        check_dataset(dataset, group=False, asset=False, media_cache_seconds=599)
+        check_dataset(dataset, asset=False, media_cache_seconds=599)
 
 
 def test_a_dataset_code_in_an_error_body_is_typed():

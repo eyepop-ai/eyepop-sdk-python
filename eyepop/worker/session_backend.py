@@ -643,7 +643,7 @@ class SessionBackend(WorkerBackend):
         Warned here, when the job is submitted, so that the warning names the caller's line and is given
         once per call, not from the job's task on each attempt.
         """
-        check_dataset(source.dataset, group=source.group, asset=source.asset_uuid is not None,
+        check_dataset(source.dataset, asset=source.asset_uuid is not None,
                       media_cache_seconds=source.media_cache_seconds)
         if source.uploads and (source.outputs or source.events is not None):
             raise ValueError('outputs and events are not taken for an upload on an instance session: its upload '
@@ -888,6 +888,8 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    if source.dataset is not None:
+        body['dataset'] = source.dataset.wire()
     _add_outputs(body, source)
     return body
 

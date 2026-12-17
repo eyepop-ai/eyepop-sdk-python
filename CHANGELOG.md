@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An image group is recorded to a dataset** (AIW-231): `upload_group`, `upload_stream_group` and `load_from_group` take `dataset` and `media_cache_seconds` (and `media_cache_reencode` where the route takes it), async and sync, in pipeline mode and on a worker session. Before, a group with `dataset` raised `ValueError`, and a group with `media_cache_seconds` or `media_cache_reencode` raised it in pipeline mode. The server records one asset per image, with `external_id` `<mediaId>/<i>` and the tags `group_index:<i>` and `group_size:<n>`; a group of one is a single image. A prediction line with a `group_index` goes to that image, N lines for N images go one to each, and otherwise every line goes to every image. A session's `load_from_group` now sends `dataset` in the group's source body; the other routes already carried it. `motion_detect` on a group, a `media_cache_seconds` below 600 with `dataset`, and the asset-source rules are unchanged. Needs eyepop-worker 4.34.22 or later: an older server refuses a group with `dataset` itself, with `invalid_request` (`PipelineCommandException` in pipeline mode, the instance's HTTP 400 on a session). Client impact: a call that passed `dataset` or `media_cache_seconds` with a group and handled the `ValueError` now sends it; nothing changes for a caller that passes neither.
+
 ## [4.8.0] - 2026-12-16
 
 ### Added
