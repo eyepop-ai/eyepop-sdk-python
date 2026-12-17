@@ -8,7 +8,15 @@ from eyepop.data.types.asset import Area
 from eyepop.endpoint import Endpoint
 from eyepop.settings import account_uuid_from_env
 from eyepop.worker.camera import Camera
-from eyepop.worker.media import ClipMode, MediaClip, open_clip, read_frame, read_range
+from eyepop.worker.dataset import DatasetRecording, DatasetStatus, to_dataset
+from eyepop.worker.media import (
+    ClipMode,
+    MediaClip,
+    open_clip,
+    read_dataset_status,
+    read_frame,
+    read_range,
+)
 from eyepop.worker.outputs import Output, to_events, to_outputs
 from eyepop.worker.pipeline_backend import MAX_OPEN_SOURCES, PipelineBackend
 from eyepop.worker.session_backend import SessionBackend
@@ -57,6 +65,17 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     session on an instance takes both on url and asset sources only: its
     upload route has no source definition, so an upload with either raises
     ValueError.
+
+    Every upload and load method also takes, keyword-only, `dataset`, the
+    Dataset API dataset the source is recorded to
+    (`eyepop.worker.dataset.DatasetRecording`, or a dict of its members):
+    the source is recorded to the media cache and the dataset uploader
+    uploads the recording and its predictions to the dataset. The job's
+    `media_id` reads how it is doing with `dataset_status`. Pipeline mode
+    sends it with `setSource`, a worker session (relayed or not) with the
+    instance's source; the server refuses what it cannot honour, such as
+    `dataset_not_configured`. A group, which is not recorded, raises
+    ValueError. An asset source (`load_asset`) records nothing new.
 
     `relay=True` (local mode, a worker session on an on-premise instance
     without a fixed pop) starts the endpoint's pipeline as a relayed one,
@@ -181,6 +200,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             is_live: bool | None = None,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -205,6 +225,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -225,6 +246,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -256,6 +278,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -272,6 +295,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -297,6 +321,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             camera=camera,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -312,6 +337,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -333,6 +359,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             camera=camera,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -351,6 +378,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -372,6 +400,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -388,6 +417,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -409,6 +439,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             camera=camera,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -426,6 +457,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -439,6 +471,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=to_dataset(dataset),
             target_resolution=target_resolution,
             outputs=to_outputs(outputs),
             events=to_events(events),
@@ -505,6 +538,19 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         MediaReadException. See `media_range` for where it reads.
         """
         return await open_clip(self._backend, media_id, start_ns, end_ns, mode=mode, wait_ms=wait_ms)
+
+    async def dataset_status(self, media_id: str) -> DatasetStatus:
+        """How a dataset recording is doing: its chunks by state, its drops by reason, its assets and bytes uploaded.
+
+        `media_id` is the job's `media_id` of a source recorded with `dataset`. A pipeline endpoint reads the
+        pipeline API's `GET /api/v1/media/{mediaId}/dataset`, a session's endpoint its instance's
+        `GET /media/{mediaId}/dataset`; both answer alike and cost nothing. A refused read raises
+        MediaReadException: `404 dataset_recording_not_found` for a mediaId the token's account has no dataset
+        recording under, `503 dataset_not_configured` where no dataset recordings are kept,
+        `503 dataset_unavailable` when the database could not be read (retry). A `503 overloaded` is retried
+        as `media_frame` retries it.
+        """
+        return await read_dataset_status(self._backend, media_id)
 
     async def _submit(self, source: WorkerSource, on_ready: Callable[[WorkerJob], None] | None) -> WorkerJob:
         self._backend.accept(source)

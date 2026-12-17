@@ -5,6 +5,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from eyepop.data.types.asset import Area
 from eyepop.syncify import SyncEndpoint, run_coro_thread_save
 from eyepop.worker.camera import Camera
+from eyepop.worker.dataset import DatasetRecording, DatasetStatus
 from eyepop.worker.media import ClipMode, MediaClip
 from eyepop.worker.outputs import Output
 from eyepop.worker.worker_jobs import WorkerJob
@@ -136,6 +137,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             on_ready: typing.Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -156,6 +158,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -181,6 +184,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             *,
             is_live: bool | None = None,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -203,6 +207,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -223,6 +228,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             on_ready: typing.Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -239,6 +245,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             camera=camera,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -256,6 +263,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             on_ready: typing.Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -271,6 +279,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             camera=camera,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -291,6 +300,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             on_ready: typing.Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -308,6 +318,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -326,6 +337,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             on_ready: typing.Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -341,6 +353,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             camera=camera,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -360,6 +373,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             on_ready: typing.Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
+            dataset: DatasetRecording | dict[str, typing.Any] | None = None,
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
@@ -377,6 +391,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
+            dataset=dataset,
             target_resolution=target_resolution,
             outputs=outputs,
             events=events,
@@ -419,6 +434,11 @@ class SyncWorkerEndpoint(SyncEndpoint):
         clip = run_coro_thread_save(self.event_loop, self.endpoint.media_clip(
             media_id, start_ns, end_ns, mode=mode, wait_ms=wait_ms))
         return SyncMediaClip(clip, self.event_loop)
+
+    def dataset_status(self, media_id: str) -> DatasetStatus:
+        """How a dataset recording is doing; see WorkerEndpoint.dataset_status."""
+        status: DatasetStatus = run_coro_thread_save(self.event_loop, self.endpoint.dataset_status(media_id))
+        return status
 
     def get_pop(self) -> Pop | None:
         return run_coro_thread_save(self.event_loop, self.endpoint.get_pop())

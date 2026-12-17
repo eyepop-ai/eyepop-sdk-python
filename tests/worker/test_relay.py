@@ -9,6 +9,7 @@ import pytest
 from aioresponses import CallbackResult, aioresponses
 
 from eyepop import EyePopSdk
+from eyepop.worker.dataset import DatasetRecording
 from eyepop.worker.outputs import MqttTarget, Output, WebhookTarget
 from eyepop.worker.session_backend import SessionBackend
 from eyepop.worker.worker_endpoint import WorkerEndpoint
@@ -19,6 +20,7 @@ LOCAL = "http://127.0.0.1:8080"
 PERSON = Pop(components=[InferenceComponent(ability="eyepop.person:latest")])
 VEHICLE = Pop(components=[InferenceComponent(ability="eyepop.vehicle:latest")])
 HOOK = "https://hooks.example.com/eyepop"
+DATASET_UUID = "06b22d203f8f776b80006951157417ea"
 
 
 @pytest.fixture(autouse=True)
@@ -81,6 +83,15 @@ def test_a_relayed_source_records_nothing_and_needs_a_pop():
     without_pop = relayed(pop=None)
     with pytest.raises(ValueError, match="a relayed pipeline needs a pop"):
         without_pop.backend.accept(WorkerSource(urls=["rtsp://camera/stream"]))
+
+
+def test_a_relayed_source_takes_a_dataset_but_a_group_does_not():
+    # the instance records a relayed source to a dataset as its own sources (AIW-229); no group is recorded
+    endpoint = relayed()
+    endpoint.backend.accept(WorkerSource(urls=["rtsp://camera/stream"], dataset=DatasetRecording(uuid=DATASET_UUID)))
+    with pytest.raises(ValueError, match="dataset is not taken for a group"):
+        endpoint.backend.accept(WorkerSource(urls=["https://images.example/a.jpg", "https://images.example/b.jpg"],
+                                             group=True, dataset=DatasetRecording(uuid=DATASET_UUID)))
 
 
 def test_a_relayed_sources_outputs_follow_the_clouds_rules():

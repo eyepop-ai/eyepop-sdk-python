@@ -206,6 +206,66 @@ A job also keeps the pipeline's `warning` events on `job.warnings`, in both mode
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
 (`media_cache_gop_too_long`), which `media_cache_reencode=True` avoids.
 
+### Recording to a dataset
+
+A source can be recorded to a Dataset API dataset: every upload and load method takes `dataset`, a
+`DatasetRecording` (`eyepop.worker.dataset`) or a dict of its members. The server records the source to
+the media cache, and the dataset uploader uploads the recording, chunk by chunk, to the dataset as assets,
+each with the predictions made on it as an auto-annotation labelled `pop:<pop_name>` unless
+`annotate=False`. Nothing on the source's path waits for the upload.
+
+```python
+from eyepop.worker.dataset import DatasetRecording
+
+job = endpoint.load_from("rtsp://camera.example.com/stream1",
+                         dataset=DatasetRecording(uuid="06b22d203f8f776b80006951157417ea", pop_name="people"))
+...
+status = endpoint.dataset_status(job.media_id)
+print(status.chunks.done, status.chunks.pending, status.drops, status.assets, status.bytes_uploaded)
+```
+
+| Member | Meaning |
+|---|---|
+| `uuid` | The dataset's uuid: hyphenated, 32 hex digits, braced or `urn:uuid:`. |
+| `annotate` | Whether the predictions are attached as an auto-annotation. Unset, it is not sent, and the server attaches them. |
+| `pop_name` | The pop's name in the annotation's label, `pop:<pop_name>`, sent as `popName`: a letter or digit followed by letters, digits, `.`, `_`, `+` and `-`, at most 128 bytes. Unset, the label is a short hash of the pop, so the recordings of one pop share it. |
+
+- Pipeline mode sends it with the socket's `setSource`. A worker session, relayed or not, sends it with
+  the instance's source: in the body of a url or asset source, and as a `dataset` part of an upload's
+  multipart body. An instance takes it from eyepop-instance AIW-229 on.
+- The source records for 3600 s unless `media_cache_seconds` says otherwise, and at least 600 s, which
+  the uploader needs to let a chunk settle and to retry it: less raises `ValueError` at submission, in
+  either mode, except for an asset source. Its job gets a `media_id` as any recording source does.
+- With token checks on (the cloud), the server asks the Dataset API, as a dry run with the caller's token,
+  whether it may upload to the dataset before it takes the source. A refusal with a dataset code raises
+  `DatasetRecordingException` (`eyepop.exceptions`), in either mode, with `code`: `dataset_refused` (the
+  Dataset API refused the caller's uploads), `dataset_unavailable` (worth retrying) or
+  `dataset_not_configured` (the server keeps no dataset recordings), the server's `message`, and on a
+  session the instance's HTTP `status`. It is a `PipelineCommandException`, so a pipeline-mode caller
+  that catches those catches it too. A session asks again after a 503 `dataset_unavailable`, as after
+  any 503, within `EYEPOP_MAX_RETRY_TIME_SECS`, and raises it once that runs out; it does not ask again
+  after `dataset_refused` or `dataset_not_configured`, which asking again does not change. Pipeline mode
+  raises each at once. The pipeline API refuses a source with `dataset` it cannot record at all with `invalid_request`, a plain
+  `PipelineCommandException`.
+- An asset source (`load_asset`) takes `dataset` and records nothing new.
+- A group raises `ValueError` at submission, in either mode: it is still images and is not recorded.
+- A dataset uuid that is not a uuid, or a `pop_name` outside its grammar, raises
+  `pydantic.ValidationError` before anything is sent.
+
+`dataset_status(media_id)` reads how the recording is doing and costs nothing: a pipeline endpoint asks
+the pipeline API (`GET /api/v1/media/{mediaId}/dataset`), a session's endpoint its instance
+(`GET /media/{mediaId}/dataset`), as the other reads by mediaId do. It returns a `DatasetStatus`:
+`media_id`, `dataset_uuid`, `annotate`, `pop_name`, `credential` (`caller` or `uploader`), `started_at`,
+`ended_at` (None while it runs), `last_seen_at` (the recording's heartbeat), `covered_ns` (the media
+timestamp up to which predictions are written, None before any are), `lost_flushes`, `chunks` (`pending`,
+`done`, `dropped`), `drops` (dropped chunks by reason: `media_expired`, `media_gap`, `dataset_refused`,
+`credential_expired`, `credential_unreadable`), `assets` and `bytes_uploaded`. It is observed state, what
+the server and the uploader wrote last; a running recording's newest chunks are not counted until the
+uploader finds them. A refusal raises `MediaReadException`: `404 dataset_recording_not_found` for a
+`media_id` the token's account has no dataset recording under, `503 dataset_not_configured` where none
+are kept, `503 dataset_unavailable` to retry. Pipeline mode needs eyepop-worker 4.34.16 or later with
+dataset recording configured on the pipeline API; a worker session needs an instance with AIW-229.
+
 ### Target resolution
 
 Every upload and load method takes a `target_resolution`, the box a video, or a group's images, is scaled down to fit inside before the Pop runs on it. The worker scales after `fps` and motion detection, keeps the aspect ratio and never scales up, so a frame that fits already keeps its own size. Each side is a whole number from 64 to 16384 pixels:

@@ -330,6 +330,7 @@ with EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop) as endpoint:
   not change in place.
 - Predictions are version 4. A source that asks for another version raises `ValueError`.
 - `media_cache_seconds` raises `ValueError`: a relayed pipeline records nothing to the media cache.
+- `dataset` is sent with the instance's source, as on any session; the instance takes it from AIW-229 on.
 - `relay=True` against a cloud endpoint, or in pipeline mode, raises `ValueError` at construction.
 - A live source's backlog, the media the instance held back while it could not reach the cloud, comes
   back once it is caught up with `"backlog": true` as each prediction's first member
@@ -411,6 +412,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `motion_detect` | Sent with `setSource` (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`). Needs a pipeline API on eyepop-worker 4.15.0 or later. A group takes none: `ValueError` at submission. |
 | `video_mode` | Sent with a single upload (`upload`, `upload_stream`); unset, a video upload that is not live is buffered. Needs eyepop-worker 4.15.0 or later. Not sent for any other source; a warning names it once per endpoint. |
 | `media_cache_seconds`, `media_cache_reencode` | Sent with `setSource`; a source that records gets its `media_id` from its `start`. A group takes neither: `ValueError` at submission. |
+| `dataset` | Sent with `setSource` (`uuid`, `annotate`, `pop_name` as `popName`): the source is recorded to a Dataset API dataset, for 3600 s without `media_cache_seconds`, which may not be below 600. `dataset_status(media_id)` reads how the recording is doing. A group takes none: `ValueError` at submission. Needs eyepop-worker 4.34.16 or later. See [Recording to a dataset](docs/gitbook/inference.md#recording-to-a-dataset). |
 | `rtsp_force_non_compliant_url` | Not sent; a warning names it once per endpoint. |
 | `set_pop`, `get_pop` | Supported. A pop the pipeline refuses raises `PopConfigurationException`, and the last pop it took stays. |
 | `session()` | Returns `{"pipeline_api_url": ...}`. |

@@ -1,3 +1,6 @@
+import json
+
+
 class PopNotStartedException(Exception):
     """Thrown when the given Pop was not started and the Endpoint was requested with auto_start=False."""
     def __init__(self, pop_id: str):
@@ -56,6 +59,49 @@ class PipelineCommandException(Exception):
         self.error = error
         self.message = message
         super().__init__(f'the pipeline API refused the command: {error} {message}'.rstrip())
+
+
+DATASET_ERRORS = ('dataset_refused', 'dataset_unavailable', 'dataset_not_configured')
+"""The codes a server refuses a source with `dataset` by: the Dataset API refused the caller's uploads
+(`dataset_refused`), the Dataset API or the history database could not answer, worth retrying
+(`dataset_unavailable`), or the server keeps no dataset recordings (`dataset_not_configured`)."""
+
+
+class DatasetRecordingException(PipelineCommandException):
+    """Thrown when a server refused a source with `dataset` with one of DATASET_ERRORS, in either mode.
+
+    `code` (also `error`) is that code and `message` the server's. `status` is the HTTP status of an
+    instance's refusal on a worker session, None in pipeline mode, where the socket's setSource is refused.
+    It is a PipelineCommandException, so a pipeline-mode caller that catches those catches it too.
+    """
+    def __init__(self, code: str, message: str = '', status: int | None = None):
+        Exception.__init__(self, f'the source\'s dataset recording was refused: {code} {message}'.rstrip())
+        self.error = code
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+def dataset_refusal(status: int, body: str) -> DatasetRecordingException | None:
+    """An HTTP refusal whose JSON body `{error, reason, message}` names a dataset code, else None."""
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(answer, dict):
+        return None
+    for code in (answer.get('reason'), answer.get('error')):
+        if code in DATASET_ERRORS:
+            message = answer.get('message')
+            return DatasetRecordingException(code, message if isinstance(message, str) else '', status=status)
+    return None
+
+
+def command_exception(error: str, message: str = '') -> PipelineCommandException:
+    """The exception for a pipeline API's error answer: a DatasetRecordingException for a dataset code."""
+    if error in DATASET_ERRORS:
+        return DatasetRecordingException(error, message)
+    return PipelineCommandException(error, message)
 
 
 class PipelineOverloadedException(PipelineCommandException):

@@ -17,13 +17,14 @@ import aiohttp
 
 from eyepop.exceptions import MediaReadException
 from eyepop.settings import settings
+from eyepop.worker.dataset import DatasetStatus
 
 if TYPE_CHECKING:
     from eyepop.worker.worker_backend import WorkerBackend
 
 log_requests = logging.getLogger('eyepop.requests')
 
-MediaRead = Literal['range', 'frame', 'clip']
+MediaRead = Literal['range', 'frame', 'clip', 'dataset']
 ClipMode = Literal['exact', 'keyframe']
 
 # A read waits on the server for up to its `wait`; a clip then streams for as long as it is read.
@@ -88,6 +89,21 @@ async def read_range(backend: 'WorkerBackend', media_id: str) -> tuple[int, int]
     finally:
         response.release()
     return int(body['start_ns']), int(body['end_ns'])
+
+
+async def read_dataset_status(backend: 'WorkerBackend', media_id: str) -> DatasetStatus:
+    """How the dataset recording under the mediaId is doing; see WorkerEndpoint.dataset_status."""
+    response = await _request(backend, media_id, 'dataset', {}, accept='application/json')
+    try:
+        try:
+            return DatasetStatus.model_validate(await response.json(content_type=None))
+        except (ValueError, aiohttp.ContentTypeError) as e:
+            # a 200 that is not a dataset status, such as a proxy's page: pydantic's ValidationError and
+            # json's JSONDecodeError are ValueErrors
+            raise MediaReadException(response.status, error='invalid_answer',
+                                     message=f'the answer is not a dataset status: {e}') from e
+    finally:
+        response.release()
 
 
 async def read_frame(

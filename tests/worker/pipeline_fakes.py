@@ -89,8 +89,9 @@ class FakePipelineAPI(_Server):
     `drop_ended_upload` leaves it at once, and an `uploaded` for an upload that is not sending is then
     answered invalid_request. `media_answers` answer the reads by mediaId on `/api/v1/media/{mediaId}/...`
     first, as (status, headers, body); after them `range`, `frame` and `clip` answer with `media_range`,
-    `media_frame` and `media_clip`, and each read is kept in `media_reads`. `media_stalls` hold the
-    reads back first, a number of seconds each, in turn; `media_clip_chunk_delay` paces a clip's chunks.
+    `media_frame` and `media_clip`, and `dataset` with `dataset_status`; each read is kept in
+    `media_reads`. `media_stalls` hold the reads back first, a number of seconds each, in turn;
+    `media_clip_chunk_delay` paces a clip's chunks.
     `knows_real_time` False plays a pipeline API from before eyepop-pipeline#480, which decodes setSource
     strictly and refuses `realTime` invalid_request, as eyepop-worker 4.31.1 and older do; a `realTime`
     on a source that is not a single live upload is refused invalid_request either way. `knows_paced` False
@@ -133,6 +134,7 @@ class FakePipelineAPI(_Server):
         self.media_clip = b"an mp4 " * 50_000
         self.media_stalls: list[float] = []
         self.media_clip_chunk_delay = 0.0
+        self.dataset_status: dict[str, Any] = {}
         app = web.Application()
         app.router.add_get("/api/v1/pipeline", self._upgrade)
         app.router.add_get("/api/v1/media/{media_id}/{read}", self._media)
@@ -154,6 +156,8 @@ class FakePipelineAPI(_Server):
                 content_type = "image/png" if read.accept == "image/png" else "image/jpeg"
                 return web.Response(body=self.media_frame, content_type=content_type,
                                     headers={"X-Milli-Compute-Units": "7"})
+            case "dataset":
+                return web.json_response(self.dataset_status)
             case "clip":
                 response = web.StreamResponse(headers={
                     "Content-Type": "video/mp4", "X-Start-Ns": read.query["start"], "X-End-Ns": read.query["end"],
@@ -371,8 +375,11 @@ class _Run:
                 continue
             self.playing = id_
             start = {"type": "start", "id": id_}
-            if (command.get("mediaCacheSeconds") or 0) > 0:
-                # as the pipeline API does for a source that records (spec 024): opaque to the client
+            records = (command.get("mediaCacheSeconds") or 0) > 0 or (
+                "dataset" in command and "assetUuid" not in command)
+            if records:
+                # as the pipeline API does for a source that records (spec 024), and for one with dataset, which
+                # records for 3600 s without mediaCacheSeconds (spec 029): opaque to the client
                 start["mediaId"] = f"v1.media-of-{id_}"
             await self.send(start)
             for warning in self.fake.warnings:
