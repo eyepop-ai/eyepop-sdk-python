@@ -152,7 +152,8 @@ class TestEndpointMediaCache(BaseEndpointTest):
                 pop_id=self.test_eyepop_pop_id,
         ) as endpoint:
             self._mock_source(mock)
-            await endpoint.load_from_group(urls, media_cache_seconds=900, dataset={'uuid': DATASET_UUID})
+            job = await endpoint.load_from_group(urls, media_cache_seconds=900, dataset={'uuid': DATASET_UUID})
+            await job.predict()
             self._assert_body(mock, {
                 'sourceType': 'GROUP',
                 'sources': [{'sourceType': 'URL', 'url': url} for url in urls],
