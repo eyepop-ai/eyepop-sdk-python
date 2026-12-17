@@ -357,15 +357,17 @@ async def test_a_warning_reaches_the_job_and_the_log(compute: FakeComputeAPI, pi
     assert any("12.0 s without a keyframe" in record.getMessage() for record in caplog.records)
 
 
-async def test_a_group_is_not_recorded_in_pipeline_mode(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
-    # the pipeline API refuses a group with either option, since a group is still images
+async def test_a_group_takes_the_recording_options_in_pipeline_mode(compute: FakeComputeAPI,
+                                                                    pipeline: FakePipelineAPI):
+    # from eyepop-worker 4.34.22 a group is recorded (AIW-231): the command carries both options
     async with worker(compute) as endpoint:
-        with pytest.raises(ValueError, match="group"):
-            await endpoint.load_from_group(["https://images.example/a.jpg", "https://images.example/b.jpg"],
-                                           media_cache_seconds=60)
-        with pytest.raises(ValueError, match="group"):
-            await endpoint.load_from_group(["https://images.example/a.jpg", "https://images.example/b.jpg"],
-                                           media_cache_reencode=True)
+        await predictions(await endpoint.load_from_group(
+            ["https://images.example/a.jpg", "https://images.example/b.jpg"],
+            media_cache_seconds=60, media_cache_reencode=True))
+    command = pipeline.sockets[0].sources[0]
+    assert command["mediaCacheSeconds"] == 60
+    assert command["mediaCacheReencode"] is True
+    assert len(command["group"]) == 2
 
 
 DATASET_UUID = "06b22d203f8f776b80006951157417ea"
@@ -404,12 +406,21 @@ async def test_an_asset_source_takes_a_dataset(compute: FakeComputeAPI, pipeline
     assert pipeline.sockets[0].sources[0]["dataset"] == {"uuid": DATASET_UUID}
 
 
+async def test_a_group_takes_a_dataset_in_pipeline_mode(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        await predictions(await endpoint.load_from_group(
+            ["https://images.example/a.jpg", "https://images.example/b.jpg"],
+            media_cache_seconds=600, dataset={"uuid": DATASET_UUID}))
+    command = pipeline.sockets[0].sources[0]
+    assert command["dataset"] == {"uuid": DATASET_UUID}
+    assert command["mediaCacheSeconds"] == 600
+    assert [member["url"] for member in command["group"]] == [
+        "https://images.example/a.jpg", "https://images.example/b.jpg"]
+
+
 async def test_a_dataset_the_pipeline_api_refuses_is_refused_before_it_is_sent(compute: FakeComputeAPI,
                                                                               pipeline: FakePipelineAPI):
     async with worker(compute) as endpoint:
-        with pytest.raises(ValueError, match="dataset is not taken for a group"):
-            await endpoint.load_from_group(["https://images.example/a.jpg", "https://images.example/b.jpg"],
-                                           dataset={"uuid": DATASET_UUID})
         with pytest.raises(ValueError, match="below the 600 a source with dataset needs"):
             await endpoint.load_from("https://videos.example/a.mp4", media_cache_seconds=599,
                                      dataset={"uuid": DATASET_UUID})

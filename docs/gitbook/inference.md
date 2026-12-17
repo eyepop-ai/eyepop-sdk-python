@@ -245,10 +245,19 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   that catches those catches it too. A session asks again after a 503 `dataset_unavailable`, as after
   any 503, within `EYEPOP_MAX_RETRY_TIME_SECS`, and raises it once that runs out; it does not ask again
   after `dataset_refused` or `dataset_not_configured`, which asking again does not change. Pipeline mode
-  raises each at once. The pipeline API refuses a source with `dataset` it cannot record at all with `invalid_request`, a plain
-  `PipelineCommandException`.
+  raises each at once. The pipeline API refuses a source with `dataset` it cannot record at all with
+  `invalid_request`, a plain `PipelineCommandException`.
 - An asset source (`load_asset`) takes `dataset` and records nothing new.
-- A group raises `ValueError` at submission, in either mode: it is still images and is not recorded.
+- A group (`upload_group`, `upload_stream_group`, `load_from_group`) takes `dataset` and `media_cache_seconds`
+  as any source does, in either mode (a relayed session refuses `media_cache_seconds` for a group, as for every source, since it records nothing to the media cache): its `dataset` goes with the group's own source, not with each image.
+  Recording a group gives one asset per image, with `external_id` `<mediaId>/<i>` and the tags
+  `group_index:<i>` and `group_size:<n>`; a group of one is a single image. Predictions follow the images: a line carrying a `group_index` goes to that image, N lines for N images go one to each in order, and any other line goes to every image, even when other lines carry a `group_index`; the pipeline emits no `group_index` today, so the count rule decides in practice.
+  Pipeline mode and `load_from_group` on a session need eyepop-worker 4.34.22 or later; `upload_group` and
+  `upload_stream_group` with `dataset` on a session need eyepop-worker 4.34.25 or later. An older server
+  refuses a group with `dataset` or `media_cache_seconds` in pipeline mode with `invalid_request` (a plain
+  `PipelineCommandException`); on a session an older instance answers a multipart group upload with
+  `dataset` 400 `invalid_request` (the instance's HTTP error, as for other non-dataset refusals); a session's
+  group routes took `media_cache_seconds` before. `motion_detect` is still not taken for a group.
 - A dataset uuid that is not a uuid, or a `pop_name` outside its grammar, raises
   `pydantic.ValidationError` before anything is sent.
 

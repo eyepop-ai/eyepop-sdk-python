@@ -81,18 +81,15 @@ class DatasetRecording(BaseModel):
         return self.model_dump(by_alias=True, exclude_none=True)
 
 
-def check_dataset(dataset: DatasetRecording | None, *, group: bool, asset: bool,
-                  media_cache_seconds: int | None) -> None:
+def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_seconds: int | None) -> None:
     """Refuse a source's `dataset` that every server refuses, before it is sent.
 
-    A group is still images and is not recorded. A source that records keeps at least
-    DATASET_MIN_MEDIA_CACHE_SECONDS; an asset source records nothing new, so its retention is not checked.
+    A source that records keeps at least DATASET_MIN_MEDIA_CACHE_SECONDS; an asset source records nothing new,
+    so its retention is not checked. A group is recorded like any source (eyepop-worker 4.34.22 or later; an
+    older server refuses it with `invalid_request`).
     """
     if dataset is None:
         return
-    if group:
-        raise ValueError('dataset is not taken for a group: dataset records the source, and a group is still '
-                         'images that are not recorded')
     if not asset and media_cache_seconds is not None and media_cache_seconds < DATASET_MIN_MEDIA_CACHE_SECONDS:
         raise ValueError(f'media_cache_seconds {media_cache_seconds} is below the '
                          f'{DATASET_MIN_MEDIA_CACHE_SECONDS} a source with dataset needs to upload its chunks')
