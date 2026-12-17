@@ -277,12 +277,3 @@ async def test_an_upload_carries_the_dataset_as_a_part():
     assert set(parts) == {'dataset', 'file'}
     assert json.loads(await parts['dataset'].as_bytes()) == {'uuid': DATASET_UUID, 'popName': 'sdk-py'}
 
-
-async def test_an_upload_group_carries_the_dataset_once_before_its_files():
-    # a group is one source (AIW-231): one dataset part, then an ordered file part per image
-    source = WorkerSource(uploads=[_UploadSource(lambda: io.BytesIO(b'one'), 'image/jpeg'),
-                                   _UploadSource(lambda: io.BytesIO(b'two'), 'image/jpeg')],
-                          group=True, media_cache_seconds=900, dataset=DatasetRecording(uuid=DATASET_UUID))
-    names = [part.headers['Content-Disposition'].split('name="')[1].split('"')[0]
-             for part, _, _ in _multipart(source)._parts]
-    assert names == ['dataset', 'file', 'file']

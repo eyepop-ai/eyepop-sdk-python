@@ -1,6 +1,10 @@
+import asyncio
+import io
 import json
+import re
 import time
 from importlib import resources
+from typing import Any
 
 import pytest
 from aioresponses import CallbackResult, aioresponses
@@ -105,3 +109,84 @@ class TestEndpointUploadGroup(BaseEndpointTest):
         ) as endpoint:
             with self.assertRaises(ValueError):
                 await endpoint.upload_group([])
+
+
+DATASET_UUID = '06b22d203f8f776b80006951157417ea'
+GROUP_SOURCE = re.compile(r'.*/pipelines/test_pipeline_id/source\?.*')
+
+
+def _part_names(writer: Any) -> list[str]:
+    return [part.headers['Content-Disposition'].split('name="')[1].split('"')[0] for part, _, _ in writer._parts]
+
+
+async def _dataset_part(writer: Any) -> Any:
+    for part, _, _ in writer._parts:
+        if 'name="dataset"' in part.headers['Content-Disposition']:
+            return json.loads(await part.as_bytes())
+    return None
+
+
+class TestEndpointUploadGroupDataset(BaseEndpointTest):
+    """A session's multipart group upload carries `dataset` as one part and `mediaCacheSeconds` as a query member."""
+
+    test_source_id = TestEndpointUploadGroup.test_source_id
+    test_file = TestEndpointUploadGroup.test_file
+    _setup_auth_and_pop = TestEndpointUploadGroup._setup_auth_and_pop
+
+    def _capture(self, mock: aioresponses) -> list[tuple[Any, Any]]:
+        seen: list[tuple[Any, Any]] = []
+
+        def upload(url, **kwargs) -> CallbackResult:
+            seen.append((url, kwargs['data']))
+            return CallbackResult(status=200, body=json.dumps(
+                {'source_id': self.test_source_id, 'seconds': 0, 'system_timestamp': time.time() * 1e9}))
+
+        mock.post(GROUP_SOURCE, callback=upload, repeat=True)
+        return seen
+
+    async def _check(self, seen: list[tuple[Any, Any]], files: int):
+        self.assertEqual(len(seen), 1)
+        url, writer = seen[0]
+        self.assertEqual(url.query['mediaCacheSeconds'], '900')
+        self.assertEqual(_part_names(writer), ['dataset'] + ['file'] * files)
+        self.assertEqual(await _dataset_part(writer), {'uuid': DATASET_UUID, 'popName': 'sdk-py'})
+
+    @aioresponses()
+    @pytest.mark.asyncio
+    async def test_async_upload_group_sends_dataset_and_retention(self, mock: aioresponses):
+        self._setup_auth_and_pop(mock)
+        seen = self._capture(mock)
+        async with EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
+                                          pop_id=self.test_eyepop_pop_id) as endpoint:
+            job = await endpoint.upload_group([self.test_file, self.test_file], media_cache_seconds=900,
+                                              dataset={'uuid': DATASET_UUID, 'pop_name': 'sdk-py'})
+            await job.predict()
+            await self._check(seen, 2)
+
+    @aioresponses()
+    @pytest.mark.asyncio
+    async def test_async_upload_stream_group_sends_dataset_and_retention(self, mock: aioresponses):
+        self._setup_auth_and_pop(mock)
+        seen = self._capture(mock)
+        async with EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
+                                          pop_id=self.test_eyepop_pop_id) as endpoint:
+            job = await endpoint.upload_stream_group(
+                [io.BytesIO(b'a'), io.BytesIO(b'b'), io.BytesIO(b'c')], mime_types=['image/jpeg'] * 3,
+                media_cache_seconds=900, dataset={'uuid': DATASET_UUID, 'pop_name': 'sdk-py'})
+            await job.predict()
+            await self._check(seen, 3)
+
+    @aioresponses()
+    def test_sync_upload_group_and_stream_group_send_dataset_and_retention(self, mock: aioresponses):
+        self._setup_auth_and_pop(mock)
+        first = self._capture(mock)
+        with EyePopSdk.sync_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
+                                   pop_id=self.test_eyepop_pop_id) as endpoint:
+            endpoint.upload_group([self.test_file, self.test_file], media_cache_seconds=900,
+                                  dataset={'uuid': DATASET_UUID, 'pop_name': 'sdk-py'}).predict()
+            asyncio.run(self._check(first, 2))
+            first.clear()
+            with open(str(self.test_file), 'rb') as a, open(str(self.test_file), 'rb') as b:
+                endpoint.upload_stream_group([a, b], media_cache_seconds=900,
+                                             dataset={'uuid': DATASET_UUID, 'pop_name': 'sdk-py'}).predict()
+            asyncio.run(self._check(first, 2))
