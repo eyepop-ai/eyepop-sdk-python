@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `TrackingComponent.trackerMode` and `TrackerMode` (`SMALL_OR_CROWDED`, `LARGE_AND_SPARSE`): a BoT-SORT tracker mode that sets every botsort setting for a kind of scene; a setting the component sets itself replaces the mode's. Needs a worker with eyepop-instance tracker modes (eyepop-instance tracking/botsort-modes).
+
 ### Changed
 
 - Docs: a cloud worker session refuses a source with `dataset`, `upload_group` and `upload_stream_group` included, with `dataset_not_configured` (`DatasetRecordingException`); in the cloud record through pipeline mode. A worker session records a group only on an on-premise instance started with dataset recording on (`eyepop instance init --dataset-recording on`), with eyepop-worker 4.34.25 or later (AIW-231).

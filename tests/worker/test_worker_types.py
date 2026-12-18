@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from eyepop.worker.worker_types import InferenceComponent, Pop, Tracker, TrackingComponent
+from eyepop.worker.worker_types import InferenceComponent, Pop, Tracker, TrackerMode, TrackingComponent
 
 
 def test_inference_component_sends_classes():
@@ -141,3 +141,35 @@ def test_a_select_operator_still_requires_its_select_block():
                 ]
             }
         )
+
+
+def test_tracking_component_sends_a_tracker_mode():
+    component = TrackingComponent(trackerMode=TrackerMode.LARGE_AND_SPARSE, maxAgeSeconds=5)
+
+    assert component.model_dump(mode="json", exclude_none=True) == {
+        "type": "tracking",
+        "trackerMode": "large_and_sparse",
+        "maxAgeSeconds": 5,
+    }
+
+
+def test_pop_reads_a_tracker_mode():
+    pop = Pop.model_validate(
+        {
+            "components": [
+                {
+                    "type": "inference",
+                    "ability": "eyepop.common-objects:latest",
+                    "forward": {"targets": [{"type": "tracking", "trackerMode": "small_or_crowded"}]},
+                }
+            ]
+        }
+    )
+
+    tracking = pop.model_dump(mode="json", exclude_none=True)["components"][0]["forward"]["targets"][0]
+    assert tracking == {"type": "tracking", "trackerMode": "small_or_crowded"}
+
+
+def test_an_unknown_tracker_mode_is_rejected():
+    with pytest.raises(ValidationError):
+        TrackingComponent(trackerMode="crowded")
