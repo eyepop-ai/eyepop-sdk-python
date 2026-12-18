@@ -235,7 +235,7 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   multipart body. An instance takes it from eyepop-instance AIW-229 on.
 - The source records for 3600 s unless `media_cache_seconds` says otherwise, and at least 600 s, which
   the uploader needs to let a chunk settle and to retry it: less raises `ValueError` at submission, in
-  either mode, except for an asset source. Its job gets a `media_id` as any recording source does.
+  either mode. Its job gets a `media_id` as any recording source does.
 - With token checks on (the cloud), the server asks the Dataset API, as a dry run with the caller's token,
   whether it may upload to the dataset before it takes the source. A refusal with a dataset code raises
   `DatasetRecordingException` (`eyepop.exceptions`), in either mode, with `code`: `dataset_refused` (the
@@ -247,7 +247,7 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   after `dataset_refused` or `dataset_not_configured`, which asking again does not change. Pipeline mode
   raises each at once. The pipeline API refuses a source with `dataset` it cannot record at all with
   `invalid_request`, a plain `PipelineCommandException`.
-- An asset source (`load_asset`) takes `dataset` and records nothing new.
+- An asset source (`load_asset`) cannot record: its media is a Dataset API asset already. `load_asset` with `dataset` raises `ValueError` ("dataset cannot record an asset source: its media is a Dataset API asset already") before anything is sent, in either mode and in the sync API; drop `dataset`. The pipeline API and the instance refuse it with `invalid_request` too.
 - A group (`upload_group`, `upload_stream_group`, `load_from_group`) takes `dataset` and `media_cache_seconds`
   as any source does, in either mode (a relayed session refuses `media_cache_seconds` for a group, as for every source, since it records nothing to the media cache): its `dataset` goes with the group's own source, not with each image.
   Recording a group gives one asset per image, with `external_id` `<mediaId>/<i>` and the tags

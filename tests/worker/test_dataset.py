@@ -63,14 +63,20 @@ def test_a_uuid_object_is_taken_as_its_text():
     assert to_dataset({"uuid": uuid.UUID(DASHLESS)}) == recording
 
 
-def test_a_short_retention_is_refused_but_an_asset_keeps_nothing_new():
+def test_a_short_retention_is_refused():
     dataset = DatasetRecording(uuid=DASHLESS)
     check_dataset(dataset, asset=False, media_cache_seconds=600)
     check_dataset(dataset, asset=False, media_cache_seconds=None)
-    check_dataset(dataset, asset=True, media_cache_seconds=60)
     check_dataset(None, asset=False, media_cache_seconds=1)
     with pytest.raises(ValueError, match="below the 600"):
         check_dataset(dataset, asset=False, media_cache_seconds=599)
+
+
+def test_an_asset_source_with_a_dataset_is_refused():
+    dataset = DatasetRecording(uuid=DASHLESS)
+    with pytest.raises(ValueError, match="cannot record an asset source"):
+        check_dataset(dataset, asset=True, media_cache_seconds=None)
+    check_dataset(None, asset=True, media_cache_seconds=None)
 
 
 def test_a_dataset_code_in_an_error_body_is_typed():

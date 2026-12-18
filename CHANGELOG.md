@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An asset source with `dataset` is refused in the client** (OPA-86, eyepop-instance#890): `load_asset` with `dataset` now raises `ValueError` ("dataset cannot record an asset source: its media is a Dataset API asset already") before anything is sent, instead of recording nothing; the pipeline API and the instance refuse it with `invalid_request` now too. Client impact: a call that passes `dataset` to `load_asset` must drop it; `load_asset` without `dataset` is unchanged.
 - `examples/caption_demo.py` runs `eyepop.image-contents:latest` and no longer offers the retired `eyepop.vlm.preview`, `eyepop.question-answer.preview` and `eyepop.image-caption.preview.qwen2*` abilities; `--role` and `--question` are removed, `--prompt` sets the ability's `prompts`.
 - Docs: a cloud worker session refuses a source with `dataset`, `upload_group` and `upload_stream_group` included, with `dataset_not_configured` (`DatasetRecordingException`); in the cloud record through pipeline mode. A worker session records a group only on an on-premise instance started with dataset recording on (`eyepop instance init --dataset-recording on`), with eyepop-worker 4.34.25 or later (AIW-231).
 

@@ -26,6 +26,9 @@ DATASET_MIN_MEDIA_CACHE_SECONDS = 600
 """The least `media_cache_seconds` a source with `dataset` may ask for: the uploader needs room to let a
 chunk settle and to retry it. Without `media_cache_seconds` the pipeline API records it for 3600 s."""
 
+ASSET_WITH_DATASET_MESSAGE = "dataset cannot record an asset source: its media is a Dataset API asset already"
+"""Why an asset source (`load_asset`) with `dataset` is refused; the server's own message."""
+
 _POP_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]*')
 
 
@@ -84,12 +87,15 @@ class DatasetRecording(BaseModel):
 def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_seconds: int | None) -> None:
     """Refuse a source's `dataset` that every server refuses, before it is sent.
 
-    A source that records keeps at least DATASET_MIN_MEDIA_CACHE_SECONDS; an asset source records nothing new,
-    so its retention is not checked. A group is recorded like any source (eyepop-worker 4.34.22 or later; an
-    older server refuses it with `invalid_request`).
+    A source that records keeps at least DATASET_MIN_MEDIA_CACHE_SECONDS. An asset source cannot record: its
+    media is a Dataset API asset already, and the pipeline API and the instance refuse it with
+    `invalid_request` (eyepop-instance#890), so it raises ValueError here. A group is recorded like any source
+    (eyepop-worker 4.34.22 or later; an older server refuses it with `invalid_request`).
     """
     if dataset is None:
         return
+    if asset:
+        raise ValueError(ASSET_WITH_DATASET_MESSAGE)
     if not asset and media_cache_seconds is not None and media_cache_seconds < DATASET_MIN_MEDIA_CACHE_SECONDS:
         raise ValueError(f'media_cache_seconds {media_cache_seconds} is below the '
                          f'{DATASET_MIN_MEDIA_CACHE_SECONDS} a source with dataset needs to upload its chunks')

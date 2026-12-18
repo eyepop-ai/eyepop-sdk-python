@@ -82,7 +82,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     (`eyepop instance init --dataset-recording on`), which uploads with its own
     key. A cloud worker session refuses every source with `dataset`
     (`dataset_not_configured`, `DatasetRecordingException`): it passes its
-    callers' tokens through, so record through pipeline mode there. An asset source (`load_asset`) records nothing new.
+    callers' tokens through, so record through pipeline mode there. An asset source (`load_asset`) cannot
+    record, its media being a Dataset API asset already: with `dataset` it raises ValueError before anything is sent.
 
     `relay=True` (local mode, a worker session on an on-premise instance
     without a fixed pop) starts the endpoint's pipeline as a relayed one,
