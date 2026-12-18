@@ -239,6 +239,32 @@ class TestEndpointMediaCache(BaseEndpointTest):
         self.assertEqual(raised.value.status, 400)
 
     @aioresponses()
+    async def test_an_asset_source_with_a_dataset_is_refused_before_it_is_sent(self, mock: aioresponses):
+        self._setup_worker(mock)
+        async with EyePopSdk.async_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            with pytest.raises(ValueError, match='cannot record an asset source'):
+                await endpoint.load_asset('an-asset', dataset={'uuid': DATASET_UUID})
+        # the connect's preempt aside, no source went to the instance
+        self.assertFalse(any(url.query.get('mode') == 'queue' for _, url in mock.requests))
+
+    @aioresponses()
+    def test_the_sync_endpoint_refuses_an_asset_source_with_a_dataset(self, mock: aioresponses):
+        self._setup_worker(mock)
+        with EyePopSdk.sync_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            with pytest.raises(ValueError, match='cannot record an asset source'):
+                endpoint.load_asset('an-asset', dataset=DatasetRecording(uuid=DATASET_UUID))
+        # the connect's preempt aside, no source went to the instance
+        self.assertFalse(any(url.query.get('mode') == 'queue' for _, url in mock.requests))
+
+    @aioresponses()
     def test_the_sync_endpoint_sends_the_dataset_and_reads_its_status(self, mock: aioresponses):
         self._setup_worker(mock)
         with EyePopSdk.sync_worker(
@@ -263,10 +289,8 @@ class TestEndpointMediaCache(BaseEndpointTest):
         self.assertEqual((status.media_id, status.chunks.pending), ('v2.a-recording', 1))
 
 
-def test_an_asset_source_carries_the_dataset():
-    body = _asset_body(WorkerSource(asset_uuid='an-asset', dataset=DatasetRecording(uuid=DATASET_UUID,
-                                                                                     annotate=False)))
-    assert body['dataset'] == {'uuid': DATASET_UUID, 'annotate': False}
+def test_an_asset_source_body_has_no_dataset_without_one():
+    assert 'dataset' not in _asset_body(WorkerSource(asset_uuid='an-asset'))
 
 
 async def test_an_upload_carries_the_dataset_as_a_part():

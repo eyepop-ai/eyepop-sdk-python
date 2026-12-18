@@ -398,12 +398,22 @@ async def test_a_dataset_is_sent_and_its_job_gets_the_media_id(compute: FakeComp
     assert plain.media_id is None
 
 
-async def test_an_asset_source_takes_a_dataset(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
-    # the pipeline API accepts it and records nothing new, whatever the retention
+async def test_an_asset_source_with_a_dataset_is_refused(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    # the pipeline API refuses it with invalid_request; the client says so before anything is sent
     async with worker(compute) as endpoint:
-        await predictions(await endpoint.load_asset("an-asset", media_cache_seconds=60,
-                                                    dataset={"uuid": DATASET_UUID}))
-    assert pipeline.sockets[0].sources[0]["dataset"] == {"uuid": DATASET_UUID}
+        with pytest.raises(ValueError, match="cannot record an asset source"):
+            await endpoint.load_asset("an-asset", dataset={"uuid": DATASET_UUID})
+        with pytest.raises(ValueError, match="cannot record an asset source"):
+            await endpoint.load_asset("an-asset", media_cache_seconds=60,
+                                      dataset={"uuid": DATASET_UUID, "annotate": False})
+    assert not pipeline.sockets or not pipeline.sockets[0].sources
+
+
+async def test_an_asset_source_without_a_dataset_still_runs(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        await predictions(await endpoint.load_asset("an-asset"))
+    assert pipeline.sockets[0].sources[0]["assetUuid"] == "an-asset"
+    assert "dataset" not in pipeline.sockets[0].sources[0]
 
 
 async def test_a_group_takes_a_dataset_in_pipeline_mode(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
