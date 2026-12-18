@@ -224,6 +224,18 @@ class Tracker(enum.StrEnum):
     BOTSORT = "botsort"
 
 
+class TrackerMode(enum.StrEnum):
+    """Every botsort setting for a kind of scene.
+
+    SMALL_OR_CROWDED suits many objects a frame or small objects; it matches
+    by appearance when `reidModel` is set. LARGE_AND_SPARSE suits a few large
+    objects, such as vehicles close to the camera.
+    """
+
+    SMALL_OR_CROWDED = "small_or_crowded"
+    LARGE_AND_SPARSE = "large_and_sparse"
+
+
 class TrackingComponent(BaseComponent):
     """Tracks the objects of the component it forwards from.
 
@@ -232,10 +244,14 @@ class TrackingComponent(BaseComponent):
     `agnostic`; the worker refuses a Pop that sets the other tracker's. Unset,
     the tracker is the one whose own settings the component sets, and deepsort
     when it sets neither's. The botsort settings are at the end.
+
+    `trackerMode` sets every botsort setting for a kind of scene and makes the
+    tracker botsort; a setting the component sets itself replaces the mode's.
     """
 
     type: Literal[PopComponentType.TRACKING] = PopComponentType.TRACKING  # pyright: ignore[reportIncompatibleVariableOverride]
     tracker: Tracker | None = None
+    trackerMode: TrackerMode | None = None
     reidModelUuid: str | None = None
     reidModel: str | None = None
     maxAgeSeconds: float | None = None
