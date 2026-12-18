@@ -1,7 +1,13 @@
 import pytest
 from pydantic import ValidationError
 
-from eyepop.worker.worker_types import InferenceComponent, Pop, Tracker, TrackerMode, TrackingComponent
+from eyepop.worker.worker_types import (
+    InferenceComponent,
+    Pop,
+    Tracker,
+    TrackerMode,
+    TrackingComponent,
+)
 
 
 def test_inference_component_sends_classes():
