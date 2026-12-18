@@ -164,8 +164,13 @@ recorded to the Dataset API dataset: one asset per image (`external_id`
 a single image). Predictions follow the images: a line with a `group_index` goes
 to that image, N lines for N images go one to each, and any other line goes to
 every image (the pipeline emits no `group_index` today). Needs eyepop-worker
-4.34.22 or later; `upload_group` / `upload_stream_group` with `dataset` on a
-worker session need 4.34.25 or later. See
+4.34.22 or later. `upload_group` / `upload_stream_group` with `dataset` record
+only on a worker session of an on-premise instance started with dataset
+recording on (`eyepop instance init --dataset-recording on`), which uploads
+with its own key, and need eyepop-worker 4.34.25 or later there. A cloud worker
+session refuses any source with `dataset` (`dataset_not_configured`, a
+`DatasetRecordingException`); in the cloud record through pipeline mode, the
+default. See
 [Inference](docs/gitbook/inference.md).
 
 ### Batching
