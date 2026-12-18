@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.9.1] - 2026-12-18
+
 ### Added
 
 - `TrackingComponent.trackerMode` and `TrackerMode` (`SMALL_OR_CROWDED`, `LARGE_AND_SPARSE`): a BoT-SORT tracker mode that sets every botsort setting for a kind of scene; a setting the component sets itself replaces the mode's. Needs a worker with eyepop-instance tracker modes (eyepop-instance tracking/botsort-modes).
