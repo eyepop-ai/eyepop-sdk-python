@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI: the publish workflow refuses a release tag of 5.0.0 or later. Version 5 and later of `eyepop` come from [eyepop-sdk](https://github.com/eyepop-ai/eyepop-sdk).
+
 ## [4.9.1] - 2026-12-18
 
 ### Added
