@@ -16,6 +16,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+    # Version 5 and later of `eyepop` on PyPI belong to the new SDK, https://github.com/eyepop-ai/eyepop-sdk.
+    - name: Refuse version 5 and later
+      env:
+        RELEASE_TAG: ${{ github.event.release.tag_name }}
+      run: |
+        major="${RELEASE_TAG#v}"
+        major="${major%%.*}"
+        if ! [[ "$major" =~ ^[0-9]+$ ]] || (( 10#$major >= 5 )); then
+          echo "::error::$RELEASE_TAG cannot be released from this repository: it stays below 5.0.0. Version 5 and later come from eyepop-ai/eyepop-sdk."
+          exit 1
+        fi
+
     - uses: actions/checkout@v7
       with:
         fetch-depth: 0
