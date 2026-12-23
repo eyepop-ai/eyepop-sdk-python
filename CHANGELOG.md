@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Examples: `examples/experimental/create_dataset_and_train.py` and `create_dataset_and_train_sync.py` auto-annotate with `eyepop.grounding-dino.detect:latest`. They used `grounding_dino_base`, which the Dataset API has retired.
 - CI: the publish workflow refuses a release tag of 5.0.0 or later. Version 5 and later of `eyepop` come from [eyepop-sdk](https://github.com/eyepop-ai/eyepop-sdk).
 
 ## [4.9.1] - 2026-12-18
