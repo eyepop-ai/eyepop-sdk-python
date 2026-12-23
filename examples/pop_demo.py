@@ -246,10 +246,10 @@ pop_examples = {
             )
         )
     ]),
-    "image-contents": Pop(components=[
+    "vlm-image": Pop(components=[
         InferenceComponent(
             id=1,
-            ability='eyepop.image-contents:latest',
+            ability='eyepop.vlm.image:latest',
         )
     ]),
     "depth": Pop(components=[

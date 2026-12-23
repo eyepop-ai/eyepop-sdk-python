@@ -19,7 +19,7 @@ parser = argparse.ArgumentParser(
 parser.add_argument('-l', '--local-path', required=False, type=str, default=False, help="run the inference on a local file or directory")
 parser.add_argument('-a', '--asset-uuid', required=False, type=str, default=False, help="run the inference on an asset by its Uuid")
 parser.add_argument('-u', '--url', required=False, type=str, default=False, help="run the inference on a remote Url")
-parser.add_argument('-c', '--caption-ability', type=str, default="eyepop.image-contents:latest", help="run this ability to generate captions")
+parser.add_argument('-c', '--caption-ability', type=str, default="eyepop.vlm.image:latest", help="run this ability to generate captions")
 parser.add_argument('-p', '--prompt', type=str, default=None, required=False, help="use this prompt to generate the caption")
 
 
@@ -32,7 +32,7 @@ if not main_args.local_path and not main_args.url and not main_args.asset_uuid:
 
 caption_params = dict()
 if main_args.prompt is not None:
-    caption_params['prompts'] = [{"prompt": main_args.prompt}]
+    caption_params['prompt'] = main_args.prompt
 
 caption_pop = Pop(components=[
     InferenceComponent(
