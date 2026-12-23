@@ -161,12 +161,12 @@ from eyepop.worker.worker_types import Pop, InferenceComponent, CropForward
 
 pop = Pop(components=[
     InferenceComponent(
-        ability="eyepop.localize-objects:latest",
+        ability="eyepop.grounding-dino.detect:latest",
         params={"prompts": [{"prompt": "person"}]},
         forward=CropForward(targets=[
             InferenceComponent(
-                ability="eyepop.image-contents:latest",
-                params={"prompts": [{"prompt": "hair color?"}]},
+                ability="eyepop.vlm.image:latest",
+                params={"prompt": "What is the hair color?"},
             ),
         ]),
     ),
