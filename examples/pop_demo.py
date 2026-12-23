@@ -252,50 +252,10 @@ pop_examples = {
             ability='eyepop.image-contents:latest',
         )
     ]),
-    "localize-objects": Pop(components=[
-        InferenceComponent(
-            id=1,
-            ability='eyepop.localize-objects:latest',
-        )
-    ]),
     "depth": Pop(components=[
         InferenceComponent(
             id=1,
             ability='eyepop.depth.metric.small:latest',
-        )
-    ]),
-    "localize-objects-plus": Pop(components=[
-        InferenceComponent(
-            id=1,
-            ability='eyepop.localize-objects:latest',
-            params={
-                "prompts": [{"prompt": "person"}]
-            },
-            forward=CropForward(
-                targets=[InferenceComponent(
-                    ability='eyepop.image-contents:latest',
-                    params={
-                        "prompts": [{"prompt": "hair color blond"},{"prompt": "hair color brown"}]
-                    }
-                )],
-            )
-        )
-    ]),
-    "localize-objects-t4": Pop(components=[
-        InferenceComponent(
-            id=1,
-            ability='eyepop.localize-objects:latest',
-            params={
-                "prompts": [{"prompt": "person"}]
-            },
-            forward=CropForward(
-                targets=[InferenceComponent(
-                    ability='eyepop.image-contents-t4:latest',
-                    params={
-                        "prompts": [{"prompt": "shirt color?"}]
-                    }
-                )],
-            )
         )
     ]),
 }

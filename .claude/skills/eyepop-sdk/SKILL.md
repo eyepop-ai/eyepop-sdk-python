@@ -129,7 +129,7 @@ Pop(components=[
 Pop(components=[
     InferenceComponent(
         id=1,
-        ability='eyepop.localize-objects:latest',
+        ability='eyepop.grounding-dino.detect:latest',
         params={"prompts": [{"prompt": "person"}]},
     )
 ])

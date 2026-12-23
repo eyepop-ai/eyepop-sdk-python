@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Docs and examples: `eyepop.localize-objects` is gone, because it does not work. The README, the Composable Pops page and the skill use `eyepop.grounding-dino.detect`; `examples/pop_demo.py` drops its three `localize-objects` Pops.
+
 ## [4.10.0] - 2026-12-23
 
 ### Added
