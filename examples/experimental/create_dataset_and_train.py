@@ -117,7 +117,7 @@ async def train_model(endpoint: DataEndpoint, model: Model) -> Model:
     return model
 
 async def main():
-    auto_annotate: str = "grounding_dino_base"
+    auto_annotate: str = "eyepop.grounding-dino.detect:latest"
     auto_annotate_params = AutoAnnotateParams(candidate_labels=["person"])
 
     async with EyePopSdk.async_data(disable_ws=False) as endpoint:
