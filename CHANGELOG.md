@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A dataset's recorded sources and their timelines** (Dataset API, next release after 0.97.0), on the async and the sync data endpoint. `list_dataset_sources(dataset_uuid, group_by=, dataset_version=)` lists a version's recorded streams (`SourceGrouping.stream`, the default) or sources (`SourceGrouping.source`) with their counts and the time they cover. `get_dataset_timeline(dataset_uuid, stream_id= | source_id=, from_ns=, to_ns=, clock=, max_gap_ns=, limit=)` lays one stream's or source's chunks along one clock as `DatasetTimeline` spans, gaps, overlapped chunks and stills. `get_dataset_timeline_playlist(...)` answers the same timeline as an HLS VOD playlist; with `segment_urls=TimelineSegmentUrls.signed` its segments are Cloud Storage URLs good for 10 minutes, which ffmpeg plays as they are. **Client impact:** additive; needs a Dataset API with these routes.
+- `list_assets` takes `stream_id`, `source_id`, `captured_at_from_ns`, `captured_at_to_ns` and `include_tags`, which the Dataset API filters assets by. `Asset` has `source_metadata` (`AssetSourceMetadata`), as the Dataset API answers it.
+
 ### Changed
 
 - CI: the publish workflow refuses a release tag of 5.0.0 or later. Version 5 and later of `eyepop` come from [eyepop-sdk](https://github.com/eyepop-ai/eyepop-sdk).

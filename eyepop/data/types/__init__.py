@@ -64,6 +64,19 @@ from eyepop.data.types.dataset import (
     DatasetVersionResponse,
 )
 
+from eyepop.data.types.source_timeline import (
+    AssetSourceMetadata,
+    DatasetSourceGroup,
+    DatasetTimeline,
+    SourceGrouping,
+    TimelineChunk,
+    TimelineClock,
+    TimelineGap,
+    TimelineSegmentUrls,
+    TimelineSpan,
+    TimelineStill,
+)
+
 from eyepop.data.types.asset import (
     Area,
     AreaType,
@@ -158,6 +171,16 @@ from eyepop.data.types.vlm import (
 )
 
 __all__ = [
+    "AssetSourceMetadata",
+    "DatasetSourceGroup",
+    "DatasetTimeline",
+    "SourceGrouping",
+    "TimelineChunk",
+    "TimelineClock",
+    "TimelineGap",
+    "TimelineSegmentUrls",
+    "TimelineSpan",
+    "TimelineStill",
     "AnnotationInclusionMode",
     "AnnotationType",
     "ArgoWorkflowPhase",

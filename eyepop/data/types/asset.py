@@ -8,6 +8,7 @@ from eyepop.data.types import Point2d
 from eyepop.data.types.dataset import AutoAnnotateParams
 from eyepop.data.types.enums import AnnotationType, AssetStatus, AutoAnnotate, UserReview
 from eyepop.data.types.prediction import Prediction
+from eyepop.data.types.source_timeline import AssetSourceMetadata
 
 
 class AssetAnnotation(BaseModel):
@@ -77,6 +78,8 @@ class Asset(BaseModel):
     rois: list[Roi] = []
     dataset_uuid: str | None = None
     account_uuid: str | None = None
+    source_metadata: AssetSourceMetadata | None = None
+    """Where the asset came from, e.g. the chunk of a source recorded into the dataset."""
 
     model_config = ConfigDict(
         protected_namespaces=("pydantic_do_not_prevent_model_prefix_",)

@@ -40,6 +40,8 @@ from eyepop.data.data_types import (
     DatasetAutoAnnotateCreate,
     DatasetAutoAnnotateUpdate,
     DatasetCreate,
+    DatasetSourceGroup,
+    DatasetTimeline,
     DatasetUpdate,
     DownloadResponse,
     EvaluateRequest,
@@ -62,6 +64,9 @@ from eyepop.data.data_types import (
     Prediction,
     QcAiHubExportParams,
     Roi,
+    SourceGrouping,
+    TimelineClock,
+    TimelineSegmentUrls,
     TranscodeMode,
     UserReview,
     VlmAbilityCreate,
@@ -752,7 +757,17 @@ class DataEndpoint(Endpoint):
             include_partitions: list[str] | None = None,
             include_auto_annotates: list[AutoAnnotate] | None = None,
             include_sources: list[str] | None = None,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            captured_at_from_ns: int | None = None,
+            captured_at_to_ns: int | None = None,
+            include_tags: list[str] | None = None,
     ) -> list[Asset]:
+        """The version's assets.
+
+        `stream_id`, `source_id`, `captured_at_from_ns` (inclusive), `captured_at_to_ns` (exclusive) and
+        `include_tags` (any of them) select them by their `source_metadata`.
+        """
         include_partitions_query = ""
         if include_partitions is not None:
             for include_partition in include_partitions:
@@ -774,9 +789,82 @@ class DataEndpoint(Endpoint):
             f'{include_partitions_query}',
             f'{include_auto_annotates_query}',
             f'{include_sources_query}',
+            _source_filter_query(stream_id, source_id, captured_at_from_ns, captured_at_to_ns, include_tags),
         ])
         async with await self.request_with_retry("GET", get_url) as resp:
             return parse_obj_as(list[Asset], await resp.json()) # type: ignore [no-any-return]
+
+    async def list_dataset_sources(
+            self,
+            dataset_uuid: str,
+            group_by: SourceGrouping | None = None,
+            dataset_version: int | None = None,
+    ) -> list[DatasetSourceGroup]:
+        """The recorded streams, or sources, of a dataset version (its modifiable one by default), the latest capture first.
+
+        Assets without a stream_id or source_id are not listed.
+        """
+        query: dict[str, str] = {}
+        if dataset_version is not None:
+            query["dataset_version"] = str(dataset_version)
+        if group_by is not None:
+            query["group_by"] = str(group_by)
+        get_url = f'{await self.data_base_url()}/datasets/{quote_plus(dataset_uuid)}/sources'
+        if query:
+            get_url += f'?{urlencode(query)}'
+        async with data_api_errors():
+            async with await self.request_with_retry("GET", get_url) as resp:
+                return TypeAdapter(list[DatasetSourceGroup]).validate_python(await resp.json())
+
+    async def get_dataset_timeline(
+            self,
+            dataset_uuid: str,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            from_ns: int | None = None,
+            to_ns: int | None = None,
+            clock: TimelineClock | None = None,
+            max_gap_ns: int | None = None,
+            limit: int | None = None,
+            dataset_version: int | None = None,
+    ) -> DatasetTimeline:
+        """One stream's or source's assets along one clock; give `stream_id` or `source_id`.
+
+        Chunks are joined into spans, with the gaps between them; chunks recorded twice are set aside, and images
+        come back as stills.
+        """
+        query = _timeline_query(stream_id, source_id, from_ns, to_ns, clock, max_gap_ns, limit, dataset_version)
+        get_url = f'{await self.data_base_url()}/datasets/{quote_plus(dataset_uuid)}/timeline?{urlencode(query)}'
+        async with data_api_errors():
+            async with await self.request_with_retry("GET", get_url) as resp:
+                return DatasetTimeline.model_validate(await resp.json())
+
+    async def get_dataset_timeline_playlist(
+            self,
+            dataset_uuid: str,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            from_ns: int | None = None,
+            to_ns: int | None = None,
+            clock: TimelineClock | None = None,
+            max_gap_ns: int | None = None,
+            limit: int | None = None,
+            dataset_version: int | None = None,
+            segment_urls: TimelineSegmentUrls | None = None,
+    ) -> str:
+        """The timeline's MPEG-TS chunks as an HLS VOD playlist.
+
+        With `segment_urls` `proxy`, the default, the segments are URLs of the Dataset API's asset download relative to
+        the playlist's URL, fetched with the bearer token; with `signed`, Cloud Storage URLs good for 10 minutes, which
+        ffmpeg or any player plays as they are.
+        """
+        query = _timeline_query(stream_id, source_id, from_ns, to_ns, clock, max_gap_ns, limit, dataset_version)
+        if segment_urls is not None:
+            query["segment_urls"] = str(segment_urls)
+        get_url = f'{await self.data_base_url()}/datasets/{quote_plus(dataset_uuid)}/timeline.m3u8?{urlencode(query)}'
+        async with data_api_errors():
+            async with await self.request_with_retry("GET", get_url) as resp:
+                return await resp.text()
 
     async def get_asset(self, asset_uuid: str, dataset_uuid: str | None = None,
                         dataset_version: int | None = None, include_annotations: bool = False,
@@ -1553,3 +1641,46 @@ class DataEndpoint(Endpoint):
         ) as resp:
             return parse_obj_as(DatasetAutoAnnotate, await resp.json()) # type: ignore [no-any-return]
 
+
+def _source_filter_query(
+        stream_id: str | None,
+        source_id: str | None,
+        captured_at_from_ns: int | None,
+        captured_at_to_ns: int | None,
+        include_tags: list[str] | None,
+) -> str:
+    """The source_metadata filters of a list of assets, each followed by `&`, as the other members of its query are."""
+    pairs: list[tuple[str, str]] = []
+    if stream_id is not None:
+        pairs.append(("stream_id", stream_id))
+    if source_id is not None:
+        pairs.append(("source_id", source_id))
+    if captured_at_from_ns is not None:
+        pairs.append(("captured_at_from_ns", str(captured_at_from_ns)))
+    if captured_at_to_ns is not None:
+        pairs.append(("captured_at_to_ns", str(captured_at_to_ns)))
+    pairs.extend(("include_tag", tag) for tag in include_tags or [])
+    return "".join(f"{urlencode([pair])}&" for pair in pairs)
+
+
+def _timeline_query(
+        stream_id: str | None,
+        source_id: str | None,
+        from_ns: int | None,
+        to_ns: int | None,
+        clock: TimelineClock | None,
+        max_gap_ns: int | None,
+        limit: int | None,
+        dataset_version: int | None,
+) -> dict[str, str]:
+    members = {
+        "stream_id": stream_id,
+        "source_id": source_id,
+        "from_ns": from_ns,
+        "to_ns": to_ns,
+        "clock": clock,
+        "max_gap_ns": max_gap_ns,
+        "limit": limit,
+        "dataset_version": dataset_version,
+    }
+    return {key: str(value) for key, value in members.items() if value is not None}

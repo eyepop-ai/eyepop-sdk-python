@@ -27,6 +27,8 @@ from eyepop.data.data_types import (
     DatasetAutoAnnotateCreate,
     DatasetAutoAnnotateUpdate,
     DatasetCreate,
+    DatasetSourceGroup,
+    DatasetTimeline,
     DatasetUpdate,
     DownloadResponse,
     EvaluateRequest,
@@ -49,6 +51,9 @@ from eyepop.data.data_types import (
     Page,
     Prediction,
     QcAiHubExportParams,
+    SourceGrouping,
+    TimelineClock,
+    TimelineSegmentUrls,
     TranscodeMode,
     UserReview,
     VlmAbilityCreate,
@@ -381,6 +386,11 @@ class SyncDataEndpoint(SyncEndpoint):
             include_partitions: list[str] | None = None,
             include_auto_annotates: list[AutoAnnotate] | None = None,
             include_sources: list[str] | None = None,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            captured_at_from_ns: int | None = None,
+            captured_at_to_ns: int | None = None,
+            include_tags: list[str] | None = None,
     ) -> List[Asset]:
         return run_coro_thread_save( # type: ignore [no-any-return]
             self.event_loop,
@@ -393,7 +403,64 @@ class SyncDataEndpoint(SyncEndpoint):
                 include_partitions=include_partitions,
                 include_auto_annotates=include_auto_annotates,
                 include_sources=include_sources,
+                stream_id=stream_id,
+                source_id=source_id,
+                captured_at_from_ns=captured_at_from_ns,
+                captured_at_to_ns=captured_at_to_ns,
+                include_tags=include_tags,
             )
+        )
+
+    def list_dataset_sources(
+            self,
+            dataset_uuid: str,
+            group_by: SourceGrouping | None = None,
+            dataset_version: int | None = None,
+    ) -> list[DatasetSourceGroup]:
+        return run_coro_thread_save( # type: ignore [no-any-return]
+            self.event_loop,
+            self.endpoint.list_dataset_sources(dataset_uuid, group_by=group_by, dataset_version=dataset_version),
+        )
+
+    def get_dataset_timeline(
+            self,
+            dataset_uuid: str,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            from_ns: int | None = None,
+            to_ns: int | None = None,
+            clock: TimelineClock | None = None,
+            max_gap_ns: int | None = None,
+            limit: int | None = None,
+            dataset_version: int | None = None,
+    ) -> DatasetTimeline:
+        return run_coro_thread_save( # type: ignore [no-any-return]
+            self.event_loop,
+            self.endpoint.get_dataset_timeline(
+                dataset_uuid, stream_id=stream_id, source_id=source_id, from_ns=from_ns, to_ns=to_ns, clock=clock,
+                max_gap_ns=max_gap_ns, limit=limit, dataset_version=dataset_version,
+            ),
+        )
+
+    def get_dataset_timeline_playlist(
+            self,
+            dataset_uuid: str,
+            stream_id: str | None = None,
+            source_id: str | None = None,
+            from_ns: int | None = None,
+            to_ns: int | None = None,
+            clock: TimelineClock | None = None,
+            max_gap_ns: int | None = None,
+            limit: int | None = None,
+            dataset_version: int | None = None,
+            segment_urls: TimelineSegmentUrls | None = None,
+    ) -> str:
+        return run_coro_thread_save( # type: ignore [no-any-return]
+            self.event_loop,
+            self.endpoint.get_dataset_timeline_playlist(
+                dataset_uuid, stream_id=stream_id, source_id=source_id, from_ns=from_ns, to_ns=to_ns, clock=clock,
+                max_gap_ns=max_gap_ns, limit=limit, dataset_version=dataset_version, segment_urls=segment_urls,
+            ),
         )
 
     def get_asset(self, asset_uuid: str, dataset_uuid: Optional[str] = None,
