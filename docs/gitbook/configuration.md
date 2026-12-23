@@ -51,7 +51,24 @@ with EyePopSdk.sync_worker(session_uuid="<your-session-uuid>", is_pipeline_mode=
 
 An [on-premise instance](https://docs.eyepop.ai/developer-documentation/cli/on-premise) serves the EyePop runtime on your own machine. **Local mode** points the SDK at the instance on `http://127.0.0.1:8080` instead of the cloud and sends no account credentials — the instance is already registered to your account, and reaching the loopback port is what authorizes the client.
 
-The instance serves one Pop, chosen when it is set up with `eyepop instance init` and changed with `eyepop instance set`, so you do not pass one from the SDK. This needs `eyepop` 4.1.2 or later.
+Whether you pass a `pop` depends on how the instance was set up; `eyepop instance status` shows it. Both ways need `eyepop` 4.1.2 or later.
+
+**Without a boot Pop**, set up with `eyepop instance init` and neither `--pop` nor `--ability` (EyePop CLI 0.33.0 or later): pass your Pop, as you would in the cloud. The endpoint runs it on a pipeline of its own and stops it when it disconnects. Endpoints with different Pops run side by side:
+
+```python
+from eyepop import EyePopSdk
+from eyepop.worker.worker_types import InferenceComponent, Pop
+
+pop = Pop(components=[InferenceComponent(ability="eyepop.person:latest")])
+
+with EyePopSdk.sync_worker(is_local_mode=True, pop=pop) as endpoint:
+    result = endpoint.upload("image.jpg").predict()
+    print(result)
+```
+
+The first endpoint with a new model waits while the instance downloads it.
+
+**With a boot Pop**, chosen with `eyepop instance init --pop` or `--ability` and changed with `eyepop instance set`: every endpoint shares that Pop, so do not pass one.
 
 ```python
 from eyepop import EyePopSdk
@@ -70,7 +87,7 @@ endpoint = EyePopSdk.sync_worker(
 )
 ```
 
-The endpoint runs on the instance's own pipeline and leaves it running when it disconnects. Reuse one connected endpoint for many images rather than connecting for each.
+With a boot Pop, the endpoint runs on the instance's own pipeline and leaves it running when it disconnects. Either way, reuse one connected endpoint for many images rather than connecting for each.
 
 ### Next steps
 
