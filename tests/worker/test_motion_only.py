@@ -58,6 +58,12 @@ async def test_only_the_set_members_are_sent(compute: FakeComputeAPI, pipeline: 
     (motion_source(motion_pre_roll=-1), "motion_pre_roll -1 is out of range"),
     (motion_source(motion_post_roll=61), "motion_post_roll 61 is out of range"),
     (motion_source(urls=[URL, URL], group=True), "not taken for a group"),
+    (motion_source(urls=[URL, URL], group=True, motion_detect=None, media_cache_motion_only=False),
+     "not taken for a group"),
+    (motion_source(urls=[URL, URL], group=True, motion_detect=None, media_cache_motion_only=None,
+                   motion_pre_roll=1), "not taken for a group"),
+    (motion_source(urls=[URL, URL], group=True, motion_detect=None, media_cache_motion_only=None,
+                   motion_post_roll=1), "not taken for a group"),
 ])
 async def test_a_mistake_is_refused_before_anything_is_sent(compute: FakeComputeAPI, pipeline: FakePipelineAPI,
                                                             source: WorkerSource, message: str):
@@ -92,8 +98,10 @@ def test_a_session_sends_the_members_in_a_url_and_an_asset_body():
     assert url["mediaCacheMotionOnly"] is True
     assert url["motionPreRoll"] == 2 and url["motionPostRoll"] == 4
     assert "mediaCacheMotionOnly" not in _url_body(WorkerSource(urls=[URL]))
-    asset = _asset_body(WorkerSource(asset_uuid="a", motion_pre_roll=1))
-    assert "motionPreRoll" not in asset or asset["motionPreRoll"] == 1
+    asset = _asset_body(motion_source(urls=[], asset_uuid="a", motion_pre_roll=1, motion_post_roll=4))
+    assert asset["mediaCacheMotionOnly"] is True
+    assert asset["motionPreRoll"] == 1 and asset["motionPostRoll"] == 4
+    assert "motionPreRoll" not in _asset_body(WorkerSource(asset_uuid="a"))
 
 
 def test_a_session_warns_that_an_upload_does_not_take_them():
@@ -104,3 +112,26 @@ def test_a_session_warns_that_an_upload_does_not_take_them():
         warnings.simplefilter("always", UserWarning)
         backend.accept(source)
     assert any("media_cache_motion_only" in str(w.message) and "upload" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize("members", [
+    dict(motion_pre_roll=1),
+    dict(motion_post_roll=1, media_cache_motion_only=False),
+    dict(media_cache_motion_only=True),
+])
+def test_a_session_upload_is_warned_about_not_refused_for_motion_members(members):
+    backend = SessionBackend.__new__(SessionBackend)
+    backend.relay = False
+    source = WorkerSource(uploads=[_UploadSource(io.BytesIO(b"x"), "video/mp4")], **members)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UserWarning)
+        backend.accept(source)
+    assert any("motion_pre_roll" in str(w.message) and "upload" in str(w.message) for w in caught)
+
+
+async def test_a_pipeline_upload_still_checks_the_motion_members(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    source = WorkerSource(uploads=[_UploadSource(io.BytesIO(b"x"), "video/mp4")], motion_pre_roll=1)
+    async with worker(compute) as endpoint:
+        with pytest.raises(ValueError, match="need motion_detect"):
+            await endpoint._submit(source, None)
+    assert pipeline.sockets[0].sources == []

@@ -635,7 +635,8 @@ class SessionBackend(WorkerBackend):
         An upload has no source definition on an instance's routes, so it takes no outputs and no events.
         A relayed pipeline answers in prediction version 4 only, records nothing to the media cache and
         delivers outputs with the cloud's rules (webhooks, the four events the cloud delivers). An upload
-        that asks for media_cache_reencode, which a session's upload routes do not take, is warned about.
+        that asks for media_cache_reencode or a motion member, which a session's upload routes do not take, is
+        warned about, and its motion members are not checked.
         A source's `dataset` is checked as check_dataset checks it; the instance refuses what it cannot honour,
         raised as DatasetRecordingException for a dataset code (`dataset_not_configured` where it keeps no
         dataset recordings).
@@ -645,7 +646,9 @@ class SessionBackend(WorkerBackend):
         """
         check_dataset(source.dataset, asset=source.asset_uuid is not None,
                       media_cache_seconds=source.media_cache_seconds)
-        check_motion_only(source)
+        if source.group or not source.uploads:
+            # A single upload takes none of the motion members and is warned about below
+            check_motion_only(source)
         if source.uploads and (source.outputs or source.events is not None):
             raise ValueError('outputs and events are not taken for an upload on an instance session: its upload '
                              'route has no source definition. Set them on a url or an asset source '

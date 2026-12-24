@@ -149,12 +149,15 @@ def check_motion_only(source: 'WorkerSource') -> None:
     movement), 0 to 60 s, confine inference to the frames around motion and need
     `motion_detect`. `media_cache_motion_only` records only those spans to the media cache: it needs motion
     detection on and `media_cache_reencode=True`, and a source that records (`media_cache_seconds` or
-    `dataset`). A group takes none of it. They need a worker with eyepop-pipeline#539 and the matching
+    `dataset`). A group takes none of them, `media_cache_motion_only=False` included. They need a worker with eyepop-pipeline#539 and the matching
     eyepop-instance change; an older server refuses the members as unknown.
     """
     pre, post = source.motion_pre_roll, source.motion_post_roll
     if source.media_cache_motion_only is None and pre is None and post is None:
         return
+    if source.group:
+        raise ValueError('media_cache_motion_only, motion_pre_roll and motion_post_roll are not taken for a group: '
+                         'a group is still images')
     for name, value in (('motion_pre_roll', pre), ('motion_post_roll', post)):
         if value is not None and not 0 <= value <= MOTION_ROLL_MAX_SECONDS:
             raise ValueError(f'{name} {value} is out of range: it is 0 to {MOTION_ROLL_MAX_SECONDS} seconds')
@@ -163,8 +166,6 @@ def check_motion_only(source: 'WorkerSource') -> None:
         raise ValueError('motion_pre_roll and motion_post_roll need motion_detect: they are the frames around motion')
     if not source.media_cache_motion_only:
         return
-    if source.group:
-        raise ValueError('media_cache_motion_only is not taken for a group: a group is still images')
     if not has_motion:
         raise ValueError('media_cache_motion_only needs motion_detect: it records around motion')
     if source.media_cache_reencode is not True:
