@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from eyepop.worker.worker_jobs import WorkerSource
 
 MOTION_ROLL_MAX_SECONDS = 60
-"""The longest `media_cache_motion_pre_roll` and `media_cache_motion_post_roll`, in seconds."""
+"""The longest `motion_pre_roll` and `motion_post_roll`, in seconds."""
 
 DATASET_MAX_POP_NAME_BYTES = 128
 """The longest `pop_name`, in bytes."""
@@ -143,28 +143,28 @@ def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_
 
 
 def check_motion_only(source: 'WorkerSource') -> None:
-    """Refuse a source's motion-only recording options that every server refuses, before they are sent (eyepop-pipeline#538).
+    """Refuse a source's motion options that every server refuses, before they are sent (eyepop-pipeline#538).
 
-    `media_cache_motion_only` records to the media cache only around motion: it needs motion detection on and
-    `media_cache_reencode=True`, and a source that records (`media_cache_seconds` or `dataset`). A group takes
-    none of it. The pre-roll and the post-roll, 0 to 60 s, need `media_cache_motion_only`. They need a worker
-    with eyepop-pipeline#539 and the matching eyepop-instance change; an older server refuses the members
-    as unknown.
+    The pre-roll and the post-roll, 0 to 60 s, confine inference to the frames around motion and need
+    `motion_detect`. `media_cache_motion_only` records only those spans to the media cache: it needs motion
+    detection on and `media_cache_reencode=True`, and a source that records (`media_cache_seconds` or
+    `dataset`). A group takes none of it. They need a worker with eyepop-pipeline#539 and the matching
+    eyepop-instance change; an older server refuses the members as unknown.
     """
-    pre, post = source.media_cache_motion_pre_roll, source.media_cache_motion_post_roll
+    pre, post = source.motion_pre_roll, source.motion_post_roll
     if source.media_cache_motion_only is None and pre is None and post is None:
         return
-    for name, value in (('media_cache_motion_pre_roll', pre), ('media_cache_motion_post_roll', post)):
+    for name, value in (('motion_pre_roll', pre), ('motion_post_roll', post)):
         if value is not None and not 0 <= value <= MOTION_ROLL_MAX_SECONDS:
             raise ValueError(f'{name} {value} is out of range: it is 0 to {MOTION_ROLL_MAX_SECONDS} seconds')
+    has_motion = source.motion_detect is not None and source.motion_detect.motionDetect
+    if (pre is not None or post is not None) and not has_motion:
+        raise ValueError('motion_pre_roll and motion_post_roll need motion_detect: they are the frames around motion')
     if not source.media_cache_motion_only:
-        if pre is not None or post is not None:
-            raise ValueError('media_cache_motion_pre_roll and media_cache_motion_post_roll need '
-                             'media_cache_motion_only=True')
         return
     if source.group:
         raise ValueError('media_cache_motion_only is not taken for a group: a group is still images')
-    if source.motion_detect is None or not source.motion_detect.motionDetect:
+    if not has_motion:
         raise ValueError('media_cache_motion_only needs motion_detect: it records around motion')
     if source.media_cache_reencode is not True:
         raise ValueError('media_cache_motion_only needs media_cache_reencode=True: a span starts with a keyframe '
@@ -174,14 +174,14 @@ def check_motion_only(source: 'WorkerSource') -> None:
 
 
 def motion_only_members(source: 'WorkerSource') -> dict[str, Any]:
-    """The motion-only recording members of a source's body, each only when set."""
+    """The motion members of a source's body (the rolls and the motion-only recording), each only when set."""
     members: dict[str, Any] = {}
     if source.media_cache_motion_only is not None:
         members['mediaCacheMotionOnly'] = source.media_cache_motion_only
-    if source.media_cache_motion_pre_roll is not None:
-        members['mediaCacheMotionPreRoll'] = source.media_cache_motion_pre_roll
-    if source.media_cache_motion_post_roll is not None:
-        members['mediaCacheMotionPostRoll'] = source.media_cache_motion_post_roll
+    if source.motion_pre_roll is not None:
+        members['motionPreRoll'] = source.motion_pre_roll
+    if source.motion_post_roll is not None:
+        members['motionPostRoll'] = source.motion_post_roll
     return members
 
 

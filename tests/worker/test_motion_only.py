@@ -27,13 +27,13 @@ async def test_the_members_are_sent_with_the_set_source_and_left_out_when_unset(
     async with worker(compute) as endpoint:
         await predictions(await endpoint.load_from(
             URL, motion_detect=MotionDetectConfig(motionGap=3), media_cache_seconds=600, media_cache_reencode=True,
-            media_cache_motion_only=True, media_cache_motion_pre_roll=1.5, media_cache_motion_post_roll=0))
+            media_cache_motion_only=True, motion_pre_roll=1.5, motion_post_roll=0))
         await predictions(await endpoint.load_from(URL, media_cache_seconds=600))
     first, second = pipeline.sockets[0].sources
     assert first["mediaCacheMotionOnly"] is True
-    assert first["mediaCacheMotionPreRoll"] == 1.5
-    assert first["mediaCacheMotionPostRoll"] == 0
-    assert not [key for key in second if key.startswith("mediaCacheMotion")]
+    assert first["motionPreRoll"] == 1.5
+    assert first["motionPostRoll"] == 0
+    assert not [key for key in second if key.startswith(("mediaCacheMotion", "motionPre", "motionPost"))]
 
 
 async def test_only_the_set_members_are_sent(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
@@ -43,7 +43,7 @@ async def test_only_the_set_members_are_sent(compute: FakeComputeAPI, pipeline: 
             media_cache_motion_only=True))
     command = pipeline.sockets[0].sources[0]
     assert command["mediaCacheMotionOnly"] is True
-    assert "mediaCacheMotionPreRoll" not in command and "mediaCacheMotionPostRoll" not in command
+    assert "motionPreRoll" not in command and "motionPostRoll" not in command
 
 
 @pytest.mark.parametrize("source, message", [
@@ -52,10 +52,11 @@ async def test_only_the_set_members_are_sent(compute: FakeComputeAPI, pipeline: 
     (motion_source(media_cache_reencode=None), "needs media_cache_reencode=True"),
     (motion_source(media_cache_reencode=False), "needs media_cache_reencode=True"),
     (motion_source(media_cache_seconds=None), "needs a source that records"),
-    (motion_source(media_cache_motion_only=None, media_cache_motion_pre_roll=1), "need media_cache_motion_only"),
-    (motion_source(media_cache_motion_only=False, media_cache_motion_post_roll=1), "need media_cache_motion_only"),
-    (motion_source(media_cache_motion_pre_roll=-1), "media_cache_motion_pre_roll -1 is out of range"),
-    (motion_source(media_cache_motion_post_roll=61), "media_cache_motion_post_roll 61 is out of range"),
+    (motion_source(motion_detect=None, media_cache_motion_only=None, motion_pre_roll=1), "need motion_detect"),
+    (motion_source(motion_detect=MotionDetectConfig(motionDetect=False), media_cache_motion_only=False,
+                   motion_post_roll=1), "need motion_detect"),
+    (motion_source(motion_pre_roll=-1), "motion_pre_roll -1 is out of range"),
+    (motion_source(motion_post_roll=61), "motion_post_roll 61 is out of range"),
     (motion_source(urls=[URL, URL], group=True), "not taken for a group"),
 ])
 async def test_a_mistake_is_refused_before_anything_is_sent(compute: FakeComputeAPI, pipeline: FakePipelineAPI,
@@ -72,17 +73,27 @@ async def test_the_range_edges_and_a_dataset_recording_are_accepted(compute: Fak
     async with worker(compute) as endpoint:
         await predictions(await endpoint._submit(motion_source(
             media_cache_seconds=None, dataset=dataset,
-            media_cache_motion_pre_roll=0, media_cache_motion_post_roll=60), None))
-    assert pipeline.sockets[0].sources[0]["mediaCacheMotionPostRoll"] == 60
+            motion_pre_roll=0, motion_post_roll=60), None))
+    assert pipeline.sockets[0].sources[0]["motionPostRoll"] == 60
+
+
+async def test_the_rolls_alone_need_only_motion_detect(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        await predictions(await endpoint._submit(motion_source(
+            media_cache_seconds=None, media_cache_reencode=None, media_cache_motion_only=None,
+            motion_pre_roll=0.5, motion_post_roll=3), None))
+    command = pipeline.sockets[0].sources[0]
+    assert command["motionPreRoll"] == 0.5 and command["motionPostRoll"] == 3
+    assert "mediaCacheMotionOnly" not in command
 
 
 def test_a_session_sends_the_members_in_a_url_and_an_asset_body():
-    url = _url_body(motion_source(media_cache_motion_pre_roll=2, media_cache_motion_post_roll=4))
+    url = _url_body(motion_source(motion_pre_roll=2, motion_post_roll=4))
     assert url["mediaCacheMotionOnly"] is True
-    assert url["mediaCacheMotionPreRoll"] == 2 and url["mediaCacheMotionPostRoll"] == 4
+    assert url["motionPreRoll"] == 2 and url["motionPostRoll"] == 4
     assert "mediaCacheMotionOnly" not in _url_body(WorkerSource(urls=[URL]))
-    asset = _asset_body(WorkerSource(asset_uuid="a", media_cache_motion_pre_roll=1))
-    assert "mediaCacheMotionPreRoll" not in asset or asset["mediaCacheMotionPreRoll"] == 1
+    asset = _asset_body(WorkerSource(asset_uuid="a", motion_pre_roll=1))
+    assert "motionPreRoll" not in asset or asset["motionPreRoll"] == 1
 
 
 def test_a_session_warns_that_an_upload_does_not_take_them():
