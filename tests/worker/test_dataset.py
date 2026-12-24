@@ -10,7 +10,13 @@ from eyepop.exceptions import (
     command_exception,
     dataset_refusal,
 )
-from eyepop.worker.dataset import DatasetRecording, DatasetStatus, check_dataset, to_dataset
+from eyepop.worker.dataset import (
+    DATASET_MAX_STREAM_CHARS,
+    DatasetRecording,
+    DatasetStatus,
+    check_dataset,
+    to_dataset,
+)
 
 DASHLESS = "06b22d203f8f776b80006951157417ea"
 DASHED = "06b22d20-3f8f-776b-8000-6951157417ea"
@@ -49,6 +55,59 @@ def test_a_pop_name_in_the_tag_grammar_is_taken(pop_name: str):
 def test_a_pop_name_outside_the_tag_grammar_is_refused(pop_name: str, message: str):
     with pytest.raises(ValidationError, match=message):
         DatasetRecording(uuid=DASHLESS, pop_name=pop_name)
+
+
+ASTRAL = "\U0001d4b3"  # outside the BMP: two UTF-16 units, four UTF-8 bytes, one character
+
+
+def test_the_stream_goes_as_stream_id_and_stream_name():
+    assert DatasetRecording(uuid=DASHLESS, pop_name="sdk-py", stream_id="cam-7", stream_name="Loading dock").wire() == {
+        "uuid": DASHLESS, "popName": "sdk-py", "streamId": "cam-7", "streamName": "Loading dock"}
+    assert DatasetRecording(uuid=DASHLESS, stream_id="cam-7").wire() == {"uuid": DASHLESS, "streamId": "cam-7"}
+    assert to_dataset({"uuid": DASHLESS, "streamId": "a", "streamName": "b"}) == to_dataset(
+        {"uuid": DASHLESS, "stream_id": "a", "stream_name": "b"})
+
+
+@pytest.mark.parametrize("members", [{}, {"stream_id": None, "stream_name": None}, {"stream_id": "", "stream_name": ""},
+                                     {"stream_id": ""}])
+def test_an_unset_stream_is_not_sent(members: dict[str, str | None]):
+    assert DatasetRecording(uuid=DASHLESS, **members).wire() == {"uuid": DASHLESS}  # pyright: ignore[reportArgumentType]
+
+
+def test_an_empty_stream_name_beside_a_stream_id_is_dropped():
+    assert DatasetRecording(uuid=DASHLESS, stream_id="cam-7", stream_name="").wire() == {
+        "uuid": DASHLESS, "streamId": "cam-7"}
+
+
+@pytest.mark.parametrize("value", ["a" * DATASET_MAX_STREAM_CHARS, ASTRAL * DATASET_MAX_STREAM_CHARS,
+                                   "Kamera Süd, Tor 3 — \U0001f69a"])
+def test_a_stream_of_255_characters_is_taken_counted_in_code_points(value: str):
+    recording = DatasetRecording(uuid=DASHLESS, stream_id=value, stream_name=value)
+    assert recording.wire() == {"uuid": DASHLESS, "streamId": value, "streamName": value}
+
+
+@pytest.mark.parametrize("member", ["stream_id", "stream_name"])
+@pytest.mark.parametrize(("value", "message"), [
+    ("a" * (DATASET_MAX_STREAM_CHARS + 1), "longer than 255 characters"),
+    (ASTRAL * (DATASET_MAX_STREAM_CHARS + 1), "longer than 255 characters"),
+    *[(f"cam{control}7", "must not hold control characters")
+      for control in ["\x00", "\t", "\n", "\x1f", "\x7f", "\x85", "\x9f"]],
+    (7, "valid string"),
+])
+def test_a_bad_stream_id_or_stream_name_is_refused(member: str, value: object, message: str):
+    members = {"stream_id": "cam-7", member: value}
+    with pytest.raises(ValidationError, match=message):
+        DatasetRecording(uuid=DASHLESS, **members)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(ValidationError, match=message):
+        to_dataset({"uuid": DASHLESS, **members})
+
+
+@pytest.mark.parametrize("stream_id", [None, ""])
+def test_a_stream_name_without_a_stream_id_is_refused(stream_id: str | None):
+    with pytest.raises(ValidationError, match="stream_name needs a dataset.stream_id"):
+        DatasetRecording(uuid=DASHLESS, stream_id=stream_id, stream_name="Loading dock")
+    with pytest.raises(ValidationError, match="stream_name needs a dataset.stream_id"):
+        to_dataset({"uuid": DASHLESS, "streamName": "Loading dock"})
 
 
 @pytest.mark.parametrize("value", [DASHLESS, DASHED, "{" + DASHED + "}", "urn:uuid:" + DASHED, "URN:UUID:" + DASHED,

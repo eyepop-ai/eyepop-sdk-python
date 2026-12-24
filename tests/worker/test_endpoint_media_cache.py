@@ -12,7 +12,7 @@ import tests
 from eyepop import EyePopSdk
 from eyepop.exceptions import DatasetRecordingException
 from eyepop.worker.dataset import DatasetRecording
-from eyepop.worker.session_backend import _asset_body, _multipart
+from eyepop.worker.session_backend import _asset_body, _multipart, _url_body
 from eyepop.worker.worker_jobs import WorkerSource, _UploadSource
 from eyepop.worker.worker_types import DEFAULT_PREDICTION_VERSION, Pop
 from tests.worker.base_endpoint_test import BaseEndpointTest
@@ -141,6 +141,41 @@ class TestEndpointMediaCache(BaseEndpointTest):
                 'version': DEFAULT_PREDICTION_VERSION,
                 'dataset': {'uuid': DATASET_UUID, 'popName': 'sdk-py'},
             })
+
+    @aioresponses()
+    def test_load_from_sends_the_stream_in_the_source(self, mock: aioresponses):
+        self._setup_worker(mock)
+        with EyePopSdk.sync_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            self._mock_source(mock)
+            endpoint.load_from(self.test_url, dataset={
+                'uuid': DATASET_UUID, 'stream_id': 'cam-7', 'stream_name': 'Loading dock'}).predict()
+            self._assert_body(mock, {
+                'sourceType': 'URL',
+                'url': self.test_url,
+                'version': DEFAULT_PREDICTION_VERSION,
+                'dataset': {'uuid': DATASET_UUID, 'streamId': 'cam-7', 'streamName': 'Loading dock'},
+            })
+
+    @aioresponses()
+    async def test_a_bad_stream_is_refused_before_any_request(self, mock: aioresponses):
+        self._setup_worker(mock)
+        async with EyePopSdk.async_worker(
+                eyepop_url=self.test_eyepop_url,
+                secret_key=self.test_eyepop_secret_key,
+                pop_id=self.test_eyepop_pop_id,
+        ) as endpoint:
+            self._mock_source(mock)
+            with pytest.raises(ValueError, match='stream_name needs a dataset.stream_id'):
+                await endpoint.load_from(self.test_url, dataset={'uuid': DATASET_UUID, 'streamName': 'Loading dock'})
+            with pytest.raises(ValueError, match='must not hold control characters'):
+                await endpoint.load_from_group(['https://images.example/a.jpg'],
+                                               dataset={'uuid': DATASET_UUID, 'streamId': 'cam\x7f7'})
+            sent = [key for key in mock.requests if 'mode=queue' in str(key[1])]
+            self.assertEqual(sent, [])
 
     @aioresponses()
     async def test_load_from_group_sends_the_dataset_and_retention_in_the_group(self, mock: aioresponses):
@@ -302,3 +337,33 @@ async def test_an_upload_carries_the_dataset_as_a_part():
     assert set(parts) == {'dataset', 'file'}
     assert json.loads(await payload_bytes(parts['dataset'])) == {'uuid': DATASET_UUID, 'popName': 'sdk-py'}
 
+
+
+STREAM = DatasetRecording(uuid=DATASET_UUID, stream_id='cam-7', stream_name='Loading dock')
+STREAM_WIRE = {'uuid': DATASET_UUID, 'streamId': 'cam-7', 'streamName': 'Loading dock'}
+
+
+def test_a_session_url_and_group_body_carry_the_stream():
+    # the instance's source routes decode dataset strictly before eyepop-worker 4.34.37: unset is absent
+    assert _url_body(WorkerSource(urls=['rtsp://camera.invalid/1'], dataset=STREAM))['dataset'] == STREAM_WIRE
+    group = _url_body(WorkerSource(urls=['https://images.example/a.jpg', 'https://images.example/b.jpg'],
+                                   dataset=STREAM))
+    assert (group['sourceType'], group['dataset']) == ('GROUP', STREAM_WIRE)
+    assert _url_body(WorkerSource(urls=['rtsp://camera.invalid/1'],
+                                  dataset=DatasetRecording(uuid=DATASET_UUID)))['dataset'] == {'uuid': DATASET_UUID}
+    assert _asset_body(WorkerSource(asset_uuid='an-asset', dataset=STREAM))['dataset'] == STREAM_WIRE
+
+
+@pytest.mark.parametrize(('dataset', 'wire'), [
+    (STREAM, STREAM_WIRE),
+    (DatasetRecording(uuid=DATASET_UUID, stream_id='cam-9', stream_name=''), {'uuid': DATASET_UUID, 'streamId': 'cam-9'}),
+    (DatasetRecording(uuid=DATASET_UUID), {'uuid': DATASET_UUID}),
+])
+async def test_an_upload_and_a_group_upload_carry_the_stream_in_the_dataset_part(dataset: DatasetRecording,
+                                                                                 wire: dict[str, str]):
+    for uploads in ([_UploadSource(lambda: io.BytesIO(b'jpeg'), 'image/jpeg')],
+                    [_UploadSource(lambda: io.BytesIO(b'a'), 'image/jpeg'),
+                     _UploadSource(lambda: io.BytesIO(b'b'), 'image/jpeg')]):
+        parts = {part.headers['Content-Disposition'].split('name="')[1].split('"')[0]: part
+                 for part, _, _ in _multipart(WorkerSource(uploads=uploads, dataset=dataset))._parts}
+        assert json.loads(await payload_bytes(parts['dataset'])) == wire

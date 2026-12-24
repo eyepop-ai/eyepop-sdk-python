@@ -12,15 +12,19 @@ again, and alone decides what only it can know, such as whether it keeps dataset
 whether the caller may upload to the dataset.
 """
 import re
+import unicodedata
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 DATASET_MAX_POP_NAME_BYTES = 128
 """The longest `pop_name`, in bytes."""
+
+DATASET_MAX_STREAM_CHARS = 255
+"""The longest `stream_id` and `stream_name`, in characters (Unicode code points, as `len` counts them)."""
 
 DATASET_MIN_MEDIA_CACHE_SECONDS = 600
 """The least `media_cache_seconds` a source with `dataset` may ask for: the uploader needs room to let a
@@ -38,6 +42,15 @@ class DatasetRecording(BaseModel):
     `pop_name` names the pop in the annotation's label, `pop:<pop_name>`, sent as `popName`. Without it the
     pipeline API labels the annotation with a short hash of the pop, so the recordings of one pop share a
     label. It is a letter or digit followed by letters, digits, `.`, `_`, `+` and `-`, at most 128 bytes.
+
+    `stream_id` is a stable id the caller picks for a camera or stream, the same across runs, sent as `streamId`.
+    The recorded chunks carry it as the Dataset API's `source_metadata.stream_id`, so the dataset's sources view
+    (`list_dataset_sources`) groups the runs of one camera as one stream; without it each run is a stream of its
+    own. `stream_name`, sent as `streamName`, is that stream's display name and is only taken together with a
+    `stream_id`. Each is at most 255 characters (DATASET_MAX_STREAM_CHARS) without control characters (Unicode
+    Cc: C0, DEL, C1). None or empty is unset and not sent; an empty `stream_name` beside a `stream_id` is dropped.
+    Both need eyepop-worker 4.34.37 or later: an older server decodes `dataset` strictly and refuses a source
+    carrying either with `invalid_request`.
     """
 
     model_config = ConfigDict(populate_by_name=True, extra='forbid')
@@ -49,6 +62,11 @@ class DatasetRecording(BaseModel):
                                                             "when None.")
     pop_name: str | None = Field(default=None, alias='popName',
                                  description="The pop's name in the annotation's label, pop:<pop_name>.")
+    stream_id: str | None = Field(default=None, alias='streamId',
+                                  description="A stable id for the camera or stream across runs, the recorded "
+                                              "chunks' source_metadata.stream_id.")
+    stream_name: str | None = Field(default=None, alias='streamName',
+                                    description="The stream's display name; only together with stream_id.")
 
     @field_validator('uuid', mode='before')
     @classmethod
@@ -78,6 +96,23 @@ class DatasetRecording(BaseModel):
             raise ValueError("dataset.pop_name must start with a letter or digit and hold only letters, digits, "
                              "'.', '_', '+' and '-'")
         return value
+
+    @field_validator('stream_id', 'stream_name')
+    @classmethod
+    def _stream_text(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None or value == '':
+            return None
+        if len(value) > DATASET_MAX_STREAM_CHARS:
+            raise ValueError(f'dataset.{info.field_name} is longer than {DATASET_MAX_STREAM_CHARS} characters')
+        if any(unicodedata.category(char) == 'Cc' for char in value):
+            raise ValueError(f'dataset.{info.field_name} must not hold control characters')
+        return value
+
+    @model_validator(mode='after')
+    def _stream_name_needs_a_stream_id(self) -> Self:
+        if self.stream_name is not None and self.stream_id is None:
+            raise ValueError('dataset.stream_name needs a dataset.stream_id')
+        return self
 
     def wire(self) -> dict[str, Any]:
         """The member as setSource carries it."""
