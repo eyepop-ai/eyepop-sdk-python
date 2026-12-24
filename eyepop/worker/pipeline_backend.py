@@ -32,7 +32,7 @@ from eyepop.exceptions import (
     command_exception,
 )
 from eyepop.settings import settings
-from eyepop.worker.dataset import check_dataset
+from eyepop.worker.dataset import check_dataset, check_motion_only, motion_only_members
 from eyepop.worker.media import MEDIA_READ_TIMEOUT
 from eyepop.worker.outputs import check_caller_events, check_outputs
 from eyepop.worker.worker_backend import WorkerBackend
@@ -689,6 +689,7 @@ class PipelineBackend(WorkerBackend):
             raise ValueError('motion_detect is not taken for a group in pipeline mode: a group is still images')
         check_dataset(source.dataset, asset=source.asset_uuid is not None,
                       media_cache_seconds=source.media_cache_seconds)
+        check_motion_only(source)
         if source.events is not None:
             check_caller_events(source.events, source.still())
         if source.outputs:
@@ -958,6 +959,7 @@ def _set_source_command(id: str, source: WorkerSource, real_time: bool = True, p
         command['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         command['mediaCacheReencode'] = source.media_cache_reencode
+    command.update(motion_only_members(source))
     if source.dataset is not None:
         command['dataset'] = source.dataset.wire()
     if source.events is not None:
