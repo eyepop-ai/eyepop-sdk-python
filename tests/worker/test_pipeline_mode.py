@@ -428,6 +428,52 @@ async def test_a_group_takes_a_dataset_in_pipeline_mode(compute: FakeComputeAPI,
         "https://images.example/a.jpg", "https://images.example/b.jpg"]
 
 
+STREAM = {"uuid": DATASET_UUID, "stream_id": "cam-7", "stream_name": "Loading dock"}
+STREAM_WIRE = {"uuid": DATASET_UUID, "streamId": "cam-7", "streamName": "Loading dock"}
+
+
+async def test_the_stream_goes_on_every_set_source_and_is_left_out_when_unset(compute: FakeComputeAPI,
+                                                                             pipeline: FakePipelineAPI,
+                                                                             image: Path):
+    # streamId and streamName need eyepop-worker 4.34.37; an older pipeline API refuses them, so unset is absent
+    async with worker(compute) as endpoint:
+        await predictions(await endpoint.load_from("https://videos.example/a.mp4", dataset=STREAM))
+        await predictions(await endpoint.load_from("https://videos.example/a.mp4", dataset=DatasetRecording(
+            uuid=DATASET_UUID, pop_name="sdk-py", stream_id="cam-7")))
+        await predictions(await endpoint.load_from("https://videos.example/a.mp4", dataset={
+            "uuid": DATASET_UUID, "streamId": "cam-7", "streamName": ""}))
+        await predictions(await endpoint.load_from("https://videos.example/a.mp4", dataset={
+            "uuid": DATASET_UUID, "streamId": "", "streamName": None}))
+        await predictions(await endpoint.upload(str(image), dataset=STREAM))
+        await predictions(await endpoint.upload_stream(io.BytesIO(image.read_bytes()), "image/jpeg", dataset=STREAM))
+        await predictions(await endpoint.load_from_group(
+            ["https://images.example/a.jpg", "https://images.example/b.jpg"], dataset=STREAM))
+        await predictions(await endpoint.upload_group([str(image), str(image)], dataset=STREAM))
+        await predictions(await endpoint.upload_stream_group([io.BytesIO(b"first"), io.BytesIO(b"second")],
+                                                             mime_types=["image/jpeg"] * 2, dataset=STREAM))
+    assert [source["dataset"] for source in pipeline.sockets[0].sources] == [
+        STREAM_WIRE,
+        {"uuid": DATASET_UUID, "popName": "sdk-py", "streamId": "cam-7"},
+        {"uuid": DATASET_UUID, "streamId": "cam-7"},
+        {"uuid": DATASET_UUID},
+        *[STREAM_WIRE] * 5,
+    ]
+
+
+async def test_a_bad_stream_is_refused_before_it_is_sent(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
+    async with worker(compute) as endpoint:
+        with pytest.raises(ValidationError, match="stream_name needs a dataset.stream_id"):
+            await endpoint.load_from("https://videos.example/a.mp4",
+                                     dataset={"uuid": DATASET_UUID, "stream_name": "Loading dock"})
+        with pytest.raises(ValidationError, match="must not hold control characters"):
+            await endpoint.load_from_group(["https://images.example/a.jpg"],
+                                           dataset={"uuid": DATASET_UUID, "stream_id": "cam\n7"})
+        with pytest.raises(ValidationError, match="longer than 255 characters"):
+            await endpoint.upload_stream_group([io.BytesIO(b"x")], mime_types=["image/jpeg"],
+                                               dataset={"uuid": DATASET_UUID, "stream_id": "a" * 256})
+    assert pipeline.set_sources == []
+
+
 async def test_a_dataset_the_pipeline_api_refuses_is_refused_before_it_is_sent(compute: FakeComputeAPI,
                                                                               pipeline: FakePipelineAPI):
     async with worker(compute) as endpoint:

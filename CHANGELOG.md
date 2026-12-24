@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A dataset recording names its camera or stream** (eyepop-instance#915, eyepop-worker 4.34.37). `DatasetRecording` takes `stream_id`, a stable id the caller picks for a camera or stream across runs, sent as `streamId`, and `stream_name`, its display name, sent as `streamName` and only taken together with a `stream_id`; a dict takes either name. The recorded chunks carry `stream_id` as the Dataset API's `source_metadata.stream_id`, so `list_dataset_sources` groups the runs of one camera as one stream. Each is at most 255 characters (`eyepop.worker.dataset.DATASET_MAX_STREAM_CHARS`, counted in code points, as `len` counts them) without control characters (Unicode Cc); `None` or empty is unset and not sent, and an empty `stream_name` beside a `stream_id` is dropped. A bad value or a `stream_name` without a `stream_id` raises `pydantic.ValidationError` before anything is sent, as a bad `pop_name` does. Both go wherever `dataset` goes: pipeline mode's `setSource` (sources and groups), a worker session's url and group source body, and the `dataset` part of a session's upload and group upload. **Client impact:** additive; a `dataset` without them is sent as before. Needs eyepop-worker 4.34.37 or later: an older pipeline API or instance decodes `dataset` strictly and refuses a source carrying either with `invalid_request`.
+
 ### Changed
 
 - Docs and examples: `eyepop.localize-objects` is gone, because it does not work. The README, the Composable Pops page and the skill use `eyepop.grounding-dino.detect`; `examples/pop_demo.py` drops its three `localize-objects` Pops.

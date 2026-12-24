@@ -191,3 +191,19 @@ class TestEndpointUploadGroupDataset(BaseEndpointTest):
                 endpoint.upload_stream_group([a, b], media_cache_seconds=900,
                                              dataset={'uuid': DATASET_UUID, 'pop_name': 'sdk-py'}).predict()
             asyncio.run(self._check(first, 2))
+
+    @aioresponses()
+    @pytest.mark.asyncio
+    async def test_async_upload_group_sends_the_stream_in_the_dataset_part(self, mock: aioresponses):
+        self._setup_auth_and_pop(mock)
+        seen = self._capture(mock)
+        async with EyePopSdk.async_worker(eyepop_url=self.test_eyepop_url, secret_key=self.test_eyepop_secret_key,
+                                          pop_id=self.test_eyepop_pop_id) as endpoint:
+            await (await endpoint.upload_group([self.test_file, self.test_file], dataset={
+                'uuid': DATASET_UUID, 'stream_id': 'cam-7', 'stream_name': 'Loading dock'})).predict()
+            await (await endpoint.upload_stream_group([io.BytesIO(b'a')], mime_types=['image/jpeg'], dataset={
+                'uuid': DATASET_UUID, 'streamId': 'cam-9'})).predict()
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(await _dataset_part(seen[0][1]),
+                         {'uuid': DATASET_UUID, 'streamId': 'cam-7', 'streamName': 'Loading dock'})
+        self.assertEqual(await _dataset_part(seen[1][1]), {'uuid': DATASET_UUID, 'streamId': 'cam-9'})

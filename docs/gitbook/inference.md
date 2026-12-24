@@ -218,7 +218,8 @@ each with the predictions made on it as an auto-annotation labelled `pop:<pop_na
 from eyepop.worker.dataset import DatasetRecording
 
 job = endpoint.load_from("rtsp://camera.example.com/stream1",
-                         dataset=DatasetRecording(uuid="06b22d203f8f776b80006951157417ea", pop_name="people"))
+                         dataset=DatasetRecording(uuid="06b22d203f8f776b80006951157417ea", pop_name="people",
+                                                  stream_id="dock-cam-1", stream_name="Loading dock"))
 ...
 status = endpoint.dataset_status(job.media_id)
 print(status.chunks.done, status.chunks.pending, status.drops, status.assets, status.bytes_uploaded)
@@ -229,6 +230,8 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
 | `uuid` | The dataset's uuid: hyphenated, 32 hex digits, braced or `urn:uuid:`. |
 | `annotate` | Whether the predictions are attached as an auto-annotation. Unset, it is not sent, and the server attaches them. |
 | `pop_name` | The pop's name in the annotation's label, `pop:<pop_name>`, sent as `popName`: a letter or digit followed by letters, digits, `.`, `_`, `+` and `-`, at most 128 bytes. Unset, the label is a short hash of the pop, so the recordings of one pop share it. |
+| `stream_id` | A stable id you pick for the camera or stream, the same across runs, sent as `streamId`. The recorded chunks carry it as the Dataset API's `source_metadata.stream_id`, so `list_dataset_sources` groups the runs of one camera as one stream; unset, each run is a stream of its own. At most 255 characters (`DATASET_MAX_STREAM_CHARS`, counted as `len` counts them, in code points), no control characters. Needs eyepop-worker 4.34.37 or later. |
+| `stream_name` | The stream's display name, sent as `streamName`, only together with a `stream_id`; the same limits. An empty one beside a `stream_id` is dropped. |
 
 - Pipeline mode sends it with the socket's `setSource`. A worker session, relayed or not, sends it with
   the instance's source: in the body of a url or asset source, and as a `dataset` part of an upload's
@@ -264,8 +267,11 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   `PipelineCommandException`); on a session an older instance answers a multipart group upload with
   `dataset` 400 `invalid_request` (the instance's HTTP error, as for other non-dataset refusals); a session's
   group routes took `media_cache_seconds` before. `motion_detect` is still not taken for a group.
-- A dataset uuid that is not a uuid, or a `pop_name` outside its grammar, raises
-  `pydantic.ValidationError` before anything is sent.
+- A dataset uuid that is not a uuid, a `pop_name` outside its grammar, a `stream_id` or `stream_name` over 255
+  characters or with a control character (Unicode Cc: C0, DEL, C1), or a `stream_name` without a `stream_id`
+  raises `pydantic.ValidationError` before anything is sent. `None` or an empty `stream_id` / `stream_name` is
+  unset and not sent; an eyepop-worker before 4.34.37 decodes `dataset` strictly and refuses a source carrying
+  either with `invalid_request`.
 
 `dataset_status(media_id)` reads how the recording is doing and costs nothing: a pipeline endpoint asks
 the pipeline API (`GET /api/v1/media/{mediaId}/dataset`), a session's endpoint its instance
