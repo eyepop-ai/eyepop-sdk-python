@@ -1,3 +1,4 @@
+# ruff: noqa: F811
 """Motion-only recording (eyepop-pipeline#538): the members, the local refusals and the session rules."""
 import io
 import warnings
