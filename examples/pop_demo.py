@@ -607,7 +607,7 @@ parser.add_argument('--tracking-sim-threshold', required=False, help="Similarity
 parser.add_argument('--tracking-motion-model', required=False, help="Pick a motion model for tracking, one of 'random_walk', 'constant_velocity' or 'constant_acceleration'", default=None, type=str)
 
 # Optional motion detection parameters
-parser.add_argument('--motion-detect', required=False, help="Skip video frames w/o detected motion", default=False, action="store_true")
+parser.add_argument('--motion-detect', required=False, help="Run the Pop only while something moves", default=False, action="store_true")
 
 # Optional global ROI parameters. A source carries one region, so the two shapes
 # are alternatives rather than options to combine.

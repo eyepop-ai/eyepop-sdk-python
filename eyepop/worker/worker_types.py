@@ -338,6 +338,22 @@ class ComponentFinderComponent(BaseComponent):
 DynamicComponent = Annotated[Union[ForwardComponent | InferenceComponent | TrackingComponent | TracingComponent | ContourFinderComponent | ComponentFinderComponent], Field(discriminator="type")]
 
 
+_MOTION_DETECT_DOC = "Run the Pop only while something moves."
+_MOTION_SENSITIVITY_DOC = (
+    "How little of a grid cell has to change for it to count as moved, 0 to 1; higher reacts to smaller changes "
+    "(default 0.75). Lower it, for example to 0.6, to ignore changes all over the frame such as rain or image noise "
+    "at night.")
+_MOTION_THRESHOLD_DOC = (
+    "The share of all grid cells that must move for the scene to count as moving, 0 to 1 (default 0.01: one cell of "
+    "the default 10x10 grid). Raise it to ignore movement in a small part of the frame, or leave that part out with "
+    "a region of interest.")
+_MOTION_GAP_DOC = (
+    "Whole seconds without motion before the motion counts as over, 1 to 60 (default 1). Raise it to keep short "
+    "pauses inside one motion.")
+_MOTION_GRID_X_DOC = "Grid cells across, 8 to 32 (default 10). A finer grid catches smaller or more distant objects."
+_MOTION_GRID_Y_DOC = "Grid cells down, 8 to 32 (default 10). A finer grid catches smaller or more distant objects."
+
+
 class SourceDefaults(BaseModel):
     """Source level parameters a Pop sets once for every source it processes.
 
@@ -355,12 +371,12 @@ class SourceDefaults(BaseModel):
     camera: Camera | None = None
     roi: Area | None = None
     fps: str | None = None
-    motionDetect: bool | None = None
-    motionSensitivity: float | None = None
-    motionThreshold: float | None = None
-    motionGap: int | None = None
-    motionGridX: int | None = None
-    motionGridY: int | None = None
+    motionDetect: bool | None = Field(description=_MOTION_DETECT_DOC, default=None)
+    motionSensitivity: float | None = Field(description=_MOTION_SENSITIVITY_DOC, default=None)
+    motionThreshold: float | None = Field(description=_MOTION_THRESHOLD_DOC, default=None)
+    motionGap: int | None = Field(description=_MOTION_GAP_DOC, default=None)
+    motionGridX: int | None = Field(description=_MOTION_GRID_X_DOC, default=None)
+    motionGridY: int | None = Field(description=_MOTION_GRID_Y_DOC, default=None)
     model_config = ConfigDict(extra='forbid')
 
 
@@ -542,9 +558,13 @@ class TargetResolution(BaseModel):
 
 
 class MotionDetectConfig(BaseModel):
-    motionDetect: bool = Field(description="Whether or not to pause processing based on motion detection", default=True)
-    motionSensitivity: float | None = Field(description="Sensitivity of motion detection as percentage of pixels that must not change to not detect a motion in that cell, default is 0.5 ", default=None)
-    motionThreshold: float | None = Field(description="Threshold percentage of cells that must change for a motion event to trigger, default is 0.01", default=None)
-    motionGap: int | None = Field(description="Gap of no detected motion in seconds before motion-stopped event is trigger, default is 5", default=None)
-    motionGridX: int | None = Field(description="Grid x size of motion detection grid, default is 10", default=None)
-    motionGridY: int | None = Field(description="Grid y size of motion detection grid, default is 10", default=None)
+    """Run the Pop only while something moves, as the source's motion detection.
+
+    See https://docs.eyepop.ai/platform/sources-and-options/options/motion-detection
+    """
+    motionDetect: bool = Field(description=_MOTION_DETECT_DOC, default=True)
+    motionSensitivity: float | None = Field(description=_MOTION_SENSITIVITY_DOC, default=None)
+    motionThreshold: float | None = Field(description=_MOTION_THRESHOLD_DOC, default=None)
+    motionGap: int | None = Field(description=_MOTION_GAP_DOC, default=None)
+    motionGridX: int | None = Field(description=_MOTION_GRID_X_DOC, default=None)
+    motionGridY: int | None = Field(description=_MOTION_GRID_Y_DOC, default=None)
