@@ -145,7 +145,8 @@ def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_
 def check_motion_only(source: 'WorkerSource') -> None:
     """Refuse a source's motion options that every server refuses, before they are sent (eyepop-pipeline#538).
 
-    The pre-roll and the post-roll, 0 to 60 s, confine inference to the frames around motion and need
+    The pre-roll and the post-roll (counted from when motion is over, the motion gap after the last
+    movement), 0 to 60 s, confine inference to the frames around motion and need
     `motion_detect`. `media_cache_motion_only` records only those spans to the media cache: it needs motion
     detection on and `media_cache_reencode=True`, and a source that records (`media_cache_seconds` or
     `dataset`). A group takes none of it. They need a worker with eyepop-pipeline#539 and the matching
