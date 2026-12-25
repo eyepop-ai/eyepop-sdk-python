@@ -15,10 +15,16 @@ import re
 import unicodedata
 import uuid
 from datetime import datetime
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+
+if TYPE_CHECKING:
+    from eyepop.worker.worker_jobs import WorkerSource
+
+MOTION_ROLL_MAX_SECONDS = 60
+"""The longest `motion_pre_roll` and `motion_post_roll`, in seconds."""
 
 DATASET_MAX_POP_NAME_BYTES = 128
 """The longest `pop_name`, in bytes."""
@@ -134,6 +140,51 @@ def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_
     if not asset and media_cache_seconds is not None and media_cache_seconds < DATASET_MIN_MEDIA_CACHE_SECONDS:
         raise ValueError(f'media_cache_seconds {media_cache_seconds} is below the '
                          f'{DATASET_MIN_MEDIA_CACHE_SECONDS} a source with dataset needs to upload its chunks')
+
+
+def check_motion_only(source: 'WorkerSource') -> None:
+    """Refuse a source's motion options that every server refuses, before they are sent (eyepop-pipeline#538).
+
+    The pre-roll and the post-roll (counted from when motion is over, the motion gap after the last
+    movement), 0 to 60 s, confine inference to the frames around motion and need
+    `motion_detect`. `media_cache_motion_only` records only those spans to the media cache: it needs motion
+    detection on and `media_cache_reencode=True`, and a source that records (`media_cache_seconds` or
+    `dataset`). A group takes none of them, `media_cache_motion_only=False` included. They need a worker with eyepop-pipeline#539 and the matching
+    eyepop-instance change; an older server refuses the members as unknown.
+    """
+    pre, post = source.motion_pre_roll, source.motion_post_roll
+    if source.media_cache_motion_only is None and pre is None and post is None:
+        return
+    if source.group:
+        raise ValueError('media_cache_motion_only, motion_pre_roll and motion_post_roll are not taken for a group: '
+                         'a group is still images')
+    for name, value in (('motion_pre_roll', pre), ('motion_post_roll', post)):
+        if value is not None and not 0 <= value <= MOTION_ROLL_MAX_SECONDS:
+            raise ValueError(f'{name} {value} is out of range: it is 0 to {MOTION_ROLL_MAX_SECONDS} seconds')
+    has_motion = source.motion_detect is not None and source.motion_detect.motionDetect
+    if (pre is not None or post is not None) and not has_motion:
+        raise ValueError('motion_pre_roll and motion_post_roll need motion_detect: they are the frames around motion')
+    if not source.media_cache_motion_only:
+        return
+    if not has_motion:
+        raise ValueError('media_cache_motion_only needs motion_detect: it records around motion')
+    if source.media_cache_reencode is not True:
+        raise ValueError('media_cache_motion_only needs media_cache_reencode=True: a span starts with a keyframe '
+                         'of its own only when the recording is re-encoded')
+    if source.media_cache_seconds is None and source.dataset is None:
+        raise ValueError('media_cache_motion_only needs a source that records: set media_cache_seconds or dataset')
+
+
+def motion_only_members(source: 'WorkerSource') -> dict[str, Any]:
+    """The motion members of a source's body (the rolls and the motion-only recording), each only when set."""
+    members: dict[str, Any] = {}
+    if source.media_cache_motion_only is not None:
+        members['mediaCacheMotionOnly'] = source.media_cache_motion_only
+    if source.motion_pre_roll is not None:
+        members['motionPreRoll'] = source.motion_pre_roll
+    if source.motion_post_roll is not None:
+        members['motionPostRoll'] = source.motion_post_roll
+    return members
 
 
 def to_dataset(dataset: DatasetRecording | dict[str, Any] | None) -> DatasetRecording | None:

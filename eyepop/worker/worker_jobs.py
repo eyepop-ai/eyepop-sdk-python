@@ -92,6 +92,10 @@ class WorkerSource:
     camera: Camera | None = None
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
+    media_cache_motion_only: bool | None = None
+    """Record only around motion (eyepop-pipeline#538): needs motion detection and media_cache_reencode."""
+    motion_pre_roll: float | None = None
+    motion_post_roll: float | None = None
     dataset: DatasetRecording | None = None
     """The Dataset API dataset the source is recorded to (eyepop-instance spec 029)."""
     rtsp_force_non_compliant_url: bool | None = None

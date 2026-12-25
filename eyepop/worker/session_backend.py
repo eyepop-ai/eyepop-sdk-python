@@ -20,7 +20,7 @@ from eyepop.exceptions import (
     dataset_refusal,
 )
 from eyepop.settings import settings
-from eyepop.worker.dataset import check_dataset
+from eyepop.worker.dataset import check_dataset, check_motion_only, motion_only_members
 from eyepop.worker.load_balancer import EndpointLoadBalancer
 from eyepop.worker.media import MEDIA_READ_TIMEOUT
 from eyepop.worker.outputs import check_caller_events, check_outputs
@@ -635,7 +635,8 @@ class SessionBackend(WorkerBackend):
         An upload has no source definition on an instance's routes, so it takes no outputs and no events.
         A relayed pipeline answers in prediction version 4 only, records nothing to the media cache and
         delivers outputs with the cloud's rules (webhooks, the four events the cloud delivers). An upload
-        that asks for media_cache_reencode, which a session's upload routes do not take, is warned about.
+        that asks for media_cache_reencode or a motion member, which a session's upload routes do not take, is
+        warned about, and its motion members are not checked.
         A source's `dataset` is checked as check_dataset checks it; the instance refuses what it cannot honour,
         raised as DatasetRecordingException for a dataset code (`dataset_not_configured` where it keeps no
         dataset recordings).
@@ -645,6 +646,9 @@ class SessionBackend(WorkerBackend):
         """
         check_dataset(source.dataset, asset=source.asset_uuid is not None,
                       media_cache_seconds=source.media_cache_seconds)
+        if source.group or not source.uploads:
+            # A single upload takes none of the motion members and is warned about below
+            check_motion_only(source)
         if source.uploads and (source.outputs or source.events is not None):
             raise ValueError('outputs and events are not taken for an upload on an instance session: its upload '
                              'route has no source definition. Set them on a url or an asset source '
@@ -667,6 +671,11 @@ class SessionBackend(WorkerBackend):
             # The caller of the endpoint's method, past accept, _submit and that method.
             warnings.warn('media_cache_reencode is not taken by a session for an upload, and has no effect; '
                           'it applies to a url or an asset', UserWarning, stacklevel=4)
+        if source.uploads and (source.media_cache_motion_only is not None or source.motion_pre_roll is not None
+                               or source.motion_post_roll is not None):
+            warnings.warn('media_cache_motion_only, motion_pre_roll and motion_post_roll are '
+                          'not taken by a session for an upload, and have no effect; they apply to a url or an '
+                          'asset', UserWarning, stacklevel=4)
 
     async def run(self, job: WorkerJob):
         source = job.source
@@ -864,6 +873,7 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
             body['mediaCacheSeconds'] = source.media_cache_seconds
         if source.media_cache_reencode is not None:
             body['mediaCacheReencode'] = source.media_cache_reencode
+        body.update(motion_only_members(source))
         if source.dataset is not None:
             body['dataset'] = source.dataset.wire()
         if source.rtsp_force_non_compliant_url is not None:
@@ -914,6 +924,7 @@ def _asset_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    body.update(motion_only_members(source))
     if source.dataset is not None:
         body['dataset'] = source.dataset.wire()
     _add_outputs(body, source)

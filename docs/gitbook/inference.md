@@ -206,6 +206,8 @@ A job also keeps the pipeline's `warning` events on `job.warnings`, in both mode
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
 (`media_cache_gop_too_long`), which `media_cache_reencode=True` avoids.
 
+`motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion (eyepop-pipeline#538): with `motion_detect`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. `media_cache_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It needs `motion_detect`, `media_cache_reencode=True` and a source that records (`media_cache_seconds` or `dataset`); the pre-roll and post-roll need `motion_detect`, not `media_cache_motion_only`; a group takes none of them, `media_cache_motion_only=False` included. Each mistake is a `ValueError` before anything is sent. A session sends the members for a url or an asset and warns, with no effect and without checking them, for an upload (its upload routes take none of them, as with `media_cache_reencode`). Needs a worker with eyepop-pipeline#539 and the matching eyepop-instance change; an older server refuses the members as unknown (`invalid_request`).
+
 ### Recording to a dataset
 
 A source can be recorded to a Dataset API dataset: every upload and load method takes `dataset`, a
