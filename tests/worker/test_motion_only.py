@@ -8,7 +8,7 @@ import pytest
 from eyepop.worker.dataset import DatasetRecording
 from eyepop.worker.session_backend import SessionBackend, _asset_body, _url_body
 from eyepop.worker.worker_jobs import WorkerSource, _UploadSource
-from eyepop.worker.worker_types import MotionDetectConfig, SourceDefaults
+from eyepop.worker.worker_types import MotionDetectConfig, Pop, SourceDefaults
 from tests.worker.pipeline_fakes import FakeComputeAPI, FakePipelineAPI
 from tests.worker.test_pipeline_mode import compute, no_environment, pipeline, predictions, worker  # noqa: F401
 
@@ -47,16 +47,9 @@ async def test_only_the_set_members_are_sent(compute: FakeComputeAPI, pipeline: 
 
 
 @pytest.mark.parametrize("source, message", [
-    (motion_source(motion_detect=None), "needs motion_detect"),
-    (motion_source(motion_detect=MotionDetectConfig(motionDetect=False)), "needs motion_detect"),
     (motion_source(media_cache_reencode=False), "needs re-encoding"),
     (motion_source(media_cache_seconds=None), "needs a source that records"),
-    (motion_source(motion_detect=None, record_motion_only=None, motion_pre_roll=1), "need motion_detect"),
-    (motion_source(motion_detect=MotionDetectConfig(motionDetect=False), record_motion_only=False,
-                   motion_post_roll=1), "need motion_detect"),
     (motion_source(motion_detect=MotionDetectConfig(motionPreRoll=61)), "motion_pre_roll 61.0 is out of range"),
-    (motion_source(motion_detect=MotionDetectConfig(motionDetect=False, motionPostRoll=1), record_motion_only=None),
-     "need motion_detect"),
     (motion_source(motion_pre_roll=-1), "motion_pre_roll -1 is out of range"),
     (motion_source(motion_post_roll=61), "motion_post_roll 61 is out of range"),
     (motion_source(urls=[URL, URL], group=True), "not taken for a group"),
@@ -106,6 +99,21 @@ def test_a_session_sends_the_members_in_a_url_and_an_asset_body():
     assert "motionPreRoll" not in _asset_body(WorkerSource(asset_uuid="a"))
 
 
+@pytest.mark.parametrize("members", [
+    dict(record_motion_only=True, media_cache_seconds=600),
+    dict(motion_pre_roll=1, motion_post_roll=2),
+])
+async def test_the_members_go_without_motion_detect_on_the_source_for_the_pop_may_turn_it_on(
+        compute: FakeComputeAPI, pipeline: FakePipelineAPI, members: dict):
+    async with worker(compute) as endpoint:
+        await endpoint.set_pop(Pop(components=[], defaults=SourceDefaults(motionDetect=True)))
+        await predictions(await endpoint.load_from(URL, **members))
+    command = pipeline.sockets[0].sources[0]
+    assert "motionDetect" not in command
+    assert command.get("recordMotionOnly") == members.get("record_motion_only")
+    assert command.get("motionPreRoll") == members.get("motion_pre_roll")
+
+
 def test_motion_only_leaves_re_encoding_for_the_server_to_turn_on():
     body = _url_body(motion_source(media_cache_reencode=None))
     assert body["recordMotionOnly"] is True
@@ -151,8 +159,8 @@ def test_a_session_upload_is_warned_about_not_refused_for_motion_members(members
 
 
 async def test_a_pipeline_upload_still_checks_the_motion_members(compute: FakeComputeAPI, pipeline: FakePipelineAPI):
-    source = WorkerSource(uploads=[_UploadSource(io.BytesIO(b"x"), "video/mp4")], motion_pre_roll=1)
+    source = WorkerSource(uploads=[_UploadSource(io.BytesIO(b"x"), "video/mp4")], motion_pre_roll=61)
     async with worker(compute) as endpoint:
-        with pytest.raises(ValueError, match="need motion_detect"):
+        with pytest.raises(ValueError, match="motion_pre_roll 61 is out of range"):
             await endpoint._submit(source, None)
     assert pipeline.sockets[0].sources == []

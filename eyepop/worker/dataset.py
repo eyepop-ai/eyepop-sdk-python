@@ -146,12 +146,13 @@ def check_motion_only(source: 'WorkerSource') -> None:
     """Refuse a source's motion options that every server refuses, before they are sent.
 
     The pre-roll and the post-roll (counted from when motion is over, the motion gap after the last
-    movement), 0 to 60 s, confine inference to the frames around motion and need `motion_detect`; each is the
-    source's own, or else the one in its `motion_detect`. `record_motion_only` records only those spans: it needs
-    motion detection on and a source that records (`media_cache_seconds` or `dataset`), and turns re-encoding on
-    by itself, so only `media_cache_reencode=False` is refused with it. A group takes none of them,
-    `record_motion_only=False` included. They need a worker release that knows `recordMotionOnly`; an older
-    server refuses the member as unknown.
+    movement), 0 to 60 s, confine inference to the frames around motion; each is the source's own, or else
+    the one in its `motion_detect`. `record_motion_only` records only those spans: it needs a source that
+    records (`media_cache_seconds` or `dataset`), and turns re-encoding on by itself, so only
+    `media_cache_reencode=False` is refused with it. A group takes none of them, `record_motion_only=False`
+    included. All of them need motion detection, which the Pop's `defaults` may turn on, so the server checks
+    that. They need a worker release that knows `recordMotionOnly`; an older server refuses the member as
+    unknown.
     """
     motion = source.motion_detect
     pre, post = source.motion_pre_roll, source.motion_post_roll
@@ -167,13 +168,8 @@ def check_motion_only(source: 'WorkerSource') -> None:
     for name, value in (('motion_pre_roll', pre), ('motion_post_roll', post)):
         if value is not None and not 0 <= value <= MOTION_ROLL_MAX_SECONDS:
             raise ValueError(f'{name} {value} is out of range: it is 0 to {MOTION_ROLL_MAX_SECONDS} seconds')
-    has_motion = motion is not None and motion.motionDetect
-    if (pre is not None or post is not None) and not has_motion:
-        raise ValueError('motion_pre_roll and motion_post_roll need motion_detect: they are the frames around motion')
     if not source.record_motion_only:
         return
-    if not has_motion:
-        raise ValueError('record_motion_only needs motion_detect: it records around motion')
     if source.media_cache_reencode is False:
         raise ValueError('record_motion_only needs re-encoding: motion-only recording cannot be done with '
                          'media_cache_reencode=False, leave it unset')
