@@ -1,9 +1,9 @@
-"""Recording a source to a Dataset API dataset (eyepop-instance ADR-0038, spec 029).
+"""Recording a source to a Dataset API dataset.
 
 A source can carry `dataset`: the server records the source to the media cache and keeps the recording and
 every prediction made on it for the dataset uploader, which uploads them to the dataset as assets, with the
 predictions as an auto-annotation when `annotate` is on. Pipeline mode sends it with the socket's setSource,
-a worker session (relayed or not) with the instance's source; the instance's routes take it from AIW-229
+a worker session (relayed or not) with the instance's source; an older instance does not take it
 on. How a recording is doing is read by its mediaId, the job's `media_id`, with
 `WorkerEndpoint.dataset_status`.
 
@@ -55,7 +55,7 @@ class DatasetRecording(BaseModel):
     own. `stream_name`, sent as `streamName`, is that stream's display name and is only taken together with a
     `stream_id`. Each is at most 255 characters (DATASET_MAX_STREAM_CHARS) without control characters (Unicode
     Cc: C0, DEL, C1). None or empty is unset and not sent; an empty `stream_name` beside a `stream_id` is dropped.
-    Both need eyepop-worker 4.34.37 or later: an older server decodes `dataset` strictly and refuses a source
+    Both need worker 4.34.37 or later: an older server decodes `dataset` strictly and refuses a source
     carrying either with `invalid_request`.
     """
 
@@ -130,8 +130,8 @@ def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_
 
     A source that records keeps at least DATASET_MIN_MEDIA_CACHE_SECONDS. An asset source cannot record: its
     media is a Dataset API asset already, and the pipeline API and the instance refuse it with
-    `invalid_request` (eyepop-instance#890), so it raises ValueError here. A group is recorded like any source
-    (eyepop-worker 4.34.22 or later; an older server refuses it with `invalid_request`).
+    `invalid_request`, so it raises ValueError here. A group is recorded like any source
+    (worker 4.34.22 or later; an older server refuses it with `invalid_request`).
     """
     if dataset is None:
         return
@@ -143,7 +143,7 @@ def check_dataset(dataset: DatasetRecording | None, *, asset: bool, media_cache_
 
 
 def check_motion_only(source: 'WorkerSource') -> None:
-    """Refuse a source's motion options that every server refuses, before they are sent (eyepop-pipeline#538).
+    """Refuse a source's motion options that every server refuses, before they are sent.
 
     The pre-roll and the post-roll (counted from when motion is over, the motion gap after the last
     movement), 0 to 60 s, confine inference to the frames around motion and need `motion_detect`; each is the

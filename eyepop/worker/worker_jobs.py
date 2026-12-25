@@ -82,7 +82,7 @@ class WorkerSource:
     video_mode: VideoMode | None = None
     is_live: bool | None = None
     paced: bool = False
-    """Whether the pipeline paces a live upload to its own timestamps (AIW-201). A live upload is not paced
+    """Whether the pipeline paces a live upload to its own timestamps. A live upload is not paced
     unless it says so; only a live upload is ever paced."""
     component_params: list[ComponentParams] | None = None
     motion_detect: MotionDetectConfig | None = None
@@ -93,14 +93,14 @@ class WorkerSource:
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
     record_motion_only: bool | None = None
-    """Record only around motion (eyepop-pipeline#538): needs motion detection and media_cache_reencode."""
+    """Record only around motion: needs motion detection; the recording is re-encoded."""
     motion_pre_roll: float | None = None
     motion_post_roll: float | None = None
     dataset: DatasetRecording | None = None
-    """The Dataset API dataset the source is recorded to (eyepop-instance spec 029)."""
+    """The Dataset API dataset the source is recorded to."""
     rtsp_force_non_compliant_url: bool | None = None
     outputs: list[Output] | None = None
-    """Where the source's results go besides the caller (spec 027)."""
+    """Where the source's results go besides the caller."""
     events: list[str] | None = None
     """The prediction events the caller gets back; every prediction when None."""
     version: PredictionVersion | None = None
@@ -144,7 +144,7 @@ class WorkerJob(Job):
         has started: an opaque string to pass back unchanged to read the recording, with `media_frame`
         here or the endpoint's `media_range`, `media_frame` and `media_clip`. In pipeline mode it comes with
         the source's `start` (`v1.`), on a session with the `recording` event that opens its result stream
-        (`v2.`, from an instance with eyepop-instance spec 025). None until then, and for a source that
+        (`v2.`, from an instance that serves recording reads). None until then, and for a source that
         does not record."""
         self.warnings: list[dict[str, Any]] = []
         """The warnings the pipeline sent about the source, in order, in both modes, each with its
@@ -184,7 +184,7 @@ class WorkerJob(Job):
         """Keep what a session's event line tells the job: the recording's mediaId and the pipeline's warnings.
 
         A session's result stream carries the instance's `{"event": {"type": "recording", "mediaId": ...}}`
-        as its first line for a source that records (spec 025), and the pipeline's
+        as its first line for a source that records, and the pipeline's
         `{"event": "warning", "message": ..., "info": ...}` as it comes. Pipeline mode keeps both from the
         socket's messages instead.
         """

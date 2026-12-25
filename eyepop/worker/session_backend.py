@@ -586,7 +586,7 @@ class SessionBackend(WorkerBackend):
         raise PopNotReachableException(self.endpoint.pop_id, [])
 
     #
-    # Recordings by mediaId (spec 025), on the session's instance
+    # Recordings by mediaId, on the session's instance
     #
 
     async def _instance_base_url(self) -> str:
@@ -721,7 +721,7 @@ class SessionBackend(WorkerBackend):
         if source.is_live is not None:
             query_params["isLive"] = source.is_live
         if source.is_live and source.paced:
-            # a live upload is not paced unless it says so (AIW-201); an older instance ignores it and paces
+            # a live upload is not paced unless it says so; an older instance ignores it and paces
             # every live upload
             query_params["paced"] = True
         query_params['version'] = source.version_or_default()
@@ -803,7 +803,7 @@ async def _read_response(job: WorkerJob) -> bool:
                 if not got_results:
                     got_results = True
                 prediction = json.loads(line)
-                # the recording's mediaId and the pipeline's warnings, as they arrive (spec 025)
+                # the recording's mediaId and the pipeline's warnings, as they arrive
                 job.note_event(prediction)
                 await job.push_message(prediction)
         finally:
@@ -944,7 +944,7 @@ def _final_dataset_refusal(e: aiohttp.ClientResponseError) -> bool:
 
 
 def _add_outputs(body: dict[str, Any], source: WorkerSource) -> None:
-    """A source definition's outputs and the caller's events, top-level beside its params (spec 027)."""
+    """A source definition's outputs and the caller's events, top-level beside its params."""
     if source.outputs:
         body['outputs'] = [output.wire() for output in source.outputs]
     if source.events is not None:

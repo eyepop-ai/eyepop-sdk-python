@@ -129,7 +129,7 @@ class PipelineSourceException(ValueError):
 
 
 class MediaReadException(Exception):
-    """Thrown when a read of a recording by its mediaId was refused (eyepop-instance spec 025).
+    """Thrown when a read of a recording by its mediaId was refused.
 
     `status` is the HTTP status; `error`, `reason` and `message` are the answer's JSON body, `reason`
     being the code to act on: `invalid_media_id`, `invalid_request`, `invalid_bbox` or `clip_too_long`
