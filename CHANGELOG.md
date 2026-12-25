@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-25
+
 ### Changed
 
 - **The motion detection parameters say what they do and which way to turn them.** The `MotionDetectConfig` and `SourceDefaults` field descriptions (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`) are rewritten: the old `motionSensitivity` text was backwards, and `motionGap` said the default was 5 where it is 1. `motionSensitivity` is now documented with the default 0.75 (eyepop-pipeline#541; was 0.5): higher reacts to smaller changes, and a lower value such as 0.6 ignores rain or image noise at night. **Client impact:** documentation only; nothing is sent differently, and an unset parameter still takes the worker's default.
