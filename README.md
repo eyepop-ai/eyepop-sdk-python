@@ -73,7 +73,7 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
 
 ### Live uploads: paced or as captured
 
-A live upload (`is_live=True`) is not paced by the pipeline unless it says so (AIW-201). A stream you send as
+A live upload (`is_live=True`) is not paced by the pipeline unless it says so. A stream you send as
 it is captured, such as a camera's live MPEG-TS read from a pipe, is real time already; paced again to its
 own timestamps, it would keep the length of any stall in the sender, a network hiccup or a slow first frame,
 on its latency for the rest of the stream (one 0.5 s stall left every later frame 0.5 s late). A recording
@@ -104,13 +104,13 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
   (from `rtsp_relay_stream()`), is not paced unless you pass `paced=True`.
 - Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any
   other live upload, so an older pipeline API that paces every live upload unless told otherwise does not pace
-  it either (`realTime` needs eyepop-worker 4.31.2 or later). Never both. A pipeline API from before
-  eyepop-instance#856 refuses `paced`; the SDK then sends the upload again without it, as every later paced
+  it either (`realTime` needs worker 4.31.2 or later). Never both. A pipeline API from before
+  the `paced` member existed refuses it; the SDK then sends the upload again without it, as every later paced
   live upload on the endpoint, and logs a warning once: that pipeline API paces it anyway. An older pipeline
   API that refuses `realTime` is handled the same way, and paces the upload. None of the stream is read
   before the pipeline API takes the source, so a retry loses no bytes.
 - A worker session, including local mode against an on-premise instance, sends the query parameter
-  `paced=true` next to `isLive` for a paced live upload, and nothing for any other (eyepop-instance#856).
+  `paced=true` next to `isLive` for a paced live upload, and nothing for any other.
   An instance that predates it paces every live upload, as before.
 
 ### URLs (HTTP, RTSP, RTMP)
@@ -163,11 +163,11 @@ recorded to the Dataset API dataset: one asset per image (`external_id`
 `<mediaId>/<i>`, tags `group_index:<i>` and `group_size:<n>`; a group of one is
 a single image). Predictions follow the images: a line with a `group_index` goes
 to that image, N lines for N images go one to each, and any other line goes to
-every image (the pipeline emits no `group_index` today). Needs eyepop-worker
+every image (the pipeline emits no `group_index` today). Needs worker
 4.34.22 or later. `upload_group` / `upload_stream_group` with `dataset` record
 only on a worker session of an on-premise instance started with dataset
 recording on (`eyepop instance init --dataset-recording on`), which uploads
-with its own key, and need eyepop-worker 4.34.25 or later there. A cloud worker
+with its own key, and need worker 4.34.25 or later there. A cloud worker
 session refuses any source with `dataset` (`dataset_not_configured`, a
 `DatasetRecordingException`); in the cloud record through pipeline mode, the
 default. See
@@ -260,7 +260,7 @@ an answer `425`, or `503 overloaded` from a pipeline API at capacity, is asked a
 Any other refusal raises `MediaReadException` with the `status` and the answer's `error`, `reason` (the
 code to act on, such as `stream_not_found`, `media_expired` or `clip_too_long`) and `message`. The pipeline
 API prices frame and clip reads in milli compute units, in dry run; a session's reads are part of its
-session minutes. Needs eyepop-instance with spec 025 on the instance or the pipeline API.
+session minutes. Needs an instance or pipeline API that serves recording reads.
 
 A job also keeps the pipeline's `warning` events on `job.warnings`, in both modes, and logs each at
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
@@ -270,7 +270,7 @@ A job also keeps the pipeline's `warning` events on `job.warnings`, in both mode
 
 Every upload and load method takes `outputs`, a list of places the source's results go besides your
 own call, for as long as the source lives, and `events`, the prediction events your own call gets
-back. Both need a server with source outputs (eyepop-instance spec 027, eyepop-worker 4.26.2 or
+back. Both need a server with source outputs (worker 4.26.2 or
 later).
 
 ```python
@@ -345,7 +345,7 @@ with EyePopSdk.sync_worker(is_local_mode=True, relay=True, pop=pop) as endpoint:
   not change in place.
 - Predictions are version 4. A source that asks for another version raises `ValueError`.
 - `media_cache_seconds` raises `ValueError`: a relayed pipeline records nothing to the media cache.
-- `dataset` is sent with the instance's source, as on any session; the instance takes it from AIW-229 on.
+- `dataset` is sent with the instance's source, as on any session; an older instance does not take it.
 - `relay=True` against a cloud endpoint, or in pipeline mode, raises `ValueError` at construction.
 - A live source's backlog, the media the instance held back while it could not reach the cloud, comes
   back once it is caught up with `"backlog": true` as each prediction's first member
@@ -419,16 +419,16 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 |---|---|
 | `upload`, `upload_group` | Files up to 8 MiB go in one message (`EYEPOP_COMBINED_UPLOAD_MAX_BYTES`), larger ones in chunks. |
 | `upload_stream`, `upload_stream_group`, `upload(is_live=True)` | Sent in chunks as the pipeline reads them. |
-| `paced` (`upload`, `upload_stream` with `is_live=True`), deprecated `real_time` (`upload_stream` only) | A paced live upload sends `paced` with its `setSource`, any other live upload `realTime`, never both; the pipeline paces only the first to its timestamps. `realTime` needs eyepop-worker 4.31.2 or later, `paced` eyepop-instance#856: an older pipeline API refuses either, and the SDK sends the upload again without it and warns once. |
+| `paced` (`upload`, `upload_stream` with `is_live=True`), deprecated `real_time` (`upload_stream` only) | A paced live upload sends `paced` with its `setSource`, any other live upload `realTime`, never both; the pipeline paces only the first to its timestamps. `realTime` needs worker 4.31.2 or later, `paced` an equally recent one: an older pipeline API refuses either, and the SDK sends the upload again without it and warns once. |
 | `load_from`, `load_from_group`, `load_asset` | Supported. An `rtsp://` or `rtmp://` url is live. |
 | `params`, `roi`, `camera`, `fps` | Supported. |
-| `target_resolution` | Sent with `setSource` as `targetResolution`. Needs a worker with eyepop-pipeline target resolution (AIW-190); an older one ignores it. |
-| `outputs`, `events` | Sent with `setSource` (the combined upload's header too). Webhook outputs only, and only `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed`: anything else raises `ValueError` at submission. Needs eyepop-worker 4.26.2 or later. |
-| `motion_detect` | Runs the Pop only while something moves. Sent with `setSource` (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`; what each does and which way to turn it is in the `MotionDetectConfig` field descriptions and at https://docs.eyepop.ai/platform/sources-and-options/options/motion-detection). `motionSensitivity` defaults to 0.75: lower it, for example to 0.6, to ignore rain or image noise at night. Needs a pipeline API on eyepop-worker 4.15.0 or later. A group takes none: `ValueError` at submission. |
-| `video_mode` | Sent with a single upload (`upload`, `upload_stream`); unset, a video upload that is not live is buffered. Needs eyepop-worker 4.15.0 or later. Not sent for any other source; a warning names it once per endpoint. |
-| `media_cache_motion_only`, `motion_pre_roll`, `motion_post_roll` | `motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion (eyepop-pipeline#538): with `motion_detect`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. `media_cache_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It needs `motion_detect`, `media_cache_reencode=True` and a source that records (`media_cache_seconds` or `dataset`); the pre-roll and post-roll need `motion_detect`, not `media_cache_motion_only`; a group takes none of them, `media_cache_motion_only=False` included. Each mistake is a `ValueError` before anything is sent. A session sends the members for a url or an asset and warns, with no effect and without checking them, for an upload (its upload routes take none of them, as with `media_cache_reencode`). Needs a worker with eyepop-pipeline#539 and the matching eyepop-instance change; an older server refuses the members as unknown (`invalid_request`). |
+| `target_resolution` | Sent with `setSource` as `targetResolution`. Needs a worker release with target resolution; an older one ignores it. |
+| `outputs`, `events` | Sent with `setSource` (the combined upload's header too). Webhook outputs only, and only `prediction.made`, `prediction.tracked`, `prediction.selected` and `stream.status_changed`: anything else raises `ValueError` at submission. Needs worker 4.26.2 or later. |
+| `motion_detect` | Runs the Pop only while something moves. Sent with `setSource` (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`, `motionPreRoll`, `motionPostRoll`; what each does and which way to turn it is in the `MotionDetectConfig` field descriptions and at https://docs.eyepop.ai/platform/sources-and-options/options/motion-detection). `motionSensitivity` defaults to 0.75: lower it, for example to 0.6, to ignore rain or image noise at night. Needs a pipeline API on worker 4.15.0 or later. A group takes none: `ValueError` at submission. |
+| `video_mode` | Sent with a single upload (`upload`, `upload_stream`); unset, a video upload that is not live is buffered. Needs worker 4.15.0 or later. Not sent for any other source; a warning names it once per endpoint. |
+| `record_motion_only`, `motion_pre_roll`, `motion_post_roll` | `motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion: with motion detection, on the source or in the Pop's `defaults`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. Set them on the source, as `motionPreRoll`/`motionPostRoll` in `motion_detect`, or in the Pop's `defaults`; a roll on the source wins. `record_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It is set per source, needs motion detection, on the source or in the Pop's `defaults`, and a source that records (`media_cache_seconds` or `dataset`), and re-encodes the recording by itself: only `media_cache_reencode=False` is refused with it. The rolls need motion detection, not `record_motion_only`; a group takes none of the three, `record_motion_only=False` included. Each mistake is a `ValueError` before anything is sent, except a missing motion detection, which only the server can tell, since the Pop may turn it on: it answers `invalid_request`. A session sends the members for a url or an asset and warns, with no effect and without checking them, for `record_motion_only` and the source's rolls on an upload; `motionPreRoll` and `motionPostRoll` set in `motion_detect` do go with an upload and apply. Needs a worker release that knows `recordMotionOnly`; an older server refuses it as unknown (`invalid_request`). |
 | `media_cache_seconds`, `media_cache_reencode` | Sent with `setSource`; a source that records gets its `media_id` from its `start`. A group takes neither: `ValueError` at submission. |
-| `dataset` | Sent with `setSource` (`uuid`, `annotate`, `pop_name` as `popName`, and from eyepop-worker 4.34.37 `stream_id` / `stream_name` as `streamId` / `streamName`, which group a camera's runs as one stream in `list_dataset_sources`): the source is recorded to a Dataset API dataset, for 3600 s without `media_cache_seconds`, which may not be below 600. `dataset_status(media_id)` reads how the recording is doing. A group takes none: `ValueError` at submission. Needs eyepop-worker 4.34.16 or later. See [Recording to a dataset](docs/gitbook/inference.md#recording-to-a-dataset). |
+| `dataset` | Sent with `setSource` (`uuid`, `annotate`, `pop_name` as `popName`, and from worker 4.34.37 `stream_id` / `stream_name` as `streamId` / `streamName`, which group a camera's runs as one stream in `list_dataset_sources`): the source is recorded to a Dataset API dataset, for 3600 s without `media_cache_seconds`, which may not be below 600. `dataset_status(media_id)` reads how the recording is doing. A group takes none: `ValueError` at submission. Needs worker 4.34.16 or later. See [Recording to a dataset](docs/gitbook/inference.md#recording-to-a-dataset). |
 | `rtsp_force_non_compliant_url` | Not sent; a warning names it once per endpoint. |
 | `set_pop`, `get_pop` | Supported. A pop the pipeline refuses raises `PopConfigurationException`, and the last pop it took stays. |
 | `session()` | Returns `{"pipeline_api_url": ...}`. |

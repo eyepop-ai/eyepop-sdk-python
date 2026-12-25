@@ -1,6 +1,6 @@
 """Runs a WorkerEndpoint's jobs on the pipeline API's sockets (SDK-24).
 
-The socket protocol is eyepop-instance spec 019, `contracts/socket.md`: one
+The socket protocol: one
 socket runs its own pipeline and takes commands, `setPop` and `setSource`
 among them, and streams every source's predictions back under the source's id.
 """
@@ -46,7 +46,7 @@ log = logging.getLogger('eyepop')
 log_requests = logging.getLogger('eyepop.requests')
 
 PIPELINE_PATH = '/api/v1/pipeline'
-# Where a recording is read by its mediaId (eyepop-instance spec 025).
+# Where a recording is read by its mediaId.
 MEDIA_PATH = '/api/v1/media'
 SUBPROTOCOL = 'eyepop.v1'
 # A socket may have this many open sources; one more is answered queue_full.
@@ -678,7 +678,7 @@ class PipelineBackend(WorkerBackend):
         with no result, so the job fails here instead.
 
         The pipeline API answers a group with motion detection invalid_request: the pipeline forces motion
-        detection off for a group. A group is recorded like any source from eyepop-worker 4.34.22 on (an older
+        detection off for a group. A group is recorded like any source from worker 4.34.22 on (an older
         pipeline API answers one with `mediaCacheSeconds` or `dataset` invalid_request, raised as the server's
         refusal). A source with `dataset` is checked as check_dataset checks it. `video_mode` is sent
         with a single upload only, as on a session.
@@ -766,13 +766,13 @@ class PipelineBackend(WorkerBackend):
                 # Every source refused for it goes again, not only the first: two can be in flight at once.
                 if not self._no_real_time:
                     self._no_real_time = True
-                    log.warning('the pipeline API does not take realTime (it predates eyepop-worker 4.31.2): '
+                    log.warning('the pipeline API does not take realTime (it predates worker 4.31.2): '
                                 'live uploads go without it and are paced to their timestamps')
                 continue
             if refused == 'paced':
                 if not self._no_paced:
                     self._no_paced = True
-                    log.warning('the pipeline API does not take paced (it predates eyepop-instance#856): '
+                    log.warning('the pipeline API does not take paced (it is older than this member): '
                                 'live uploads go without it, and it paces them all to their timestamps')
                 continue
             if refused == 'queue_full':
@@ -857,7 +857,7 @@ class PipelineBackend(WorkerBackend):
                     first = False
                 await job.push_message(message.get('prediction'))
             elif type_ == 'start':
-                # a source that records to the media cache carries the id its recording is read by (spec 024)
+                # a source that records to the media cache carries the id its recording is read by
                 media_id = message.get('mediaId')
                 if isinstance(media_id, str):
                     job.media_id = media_id
@@ -917,7 +917,7 @@ def _set_source_command(id: str, source: WorkerSource, real_time: bool = True, p
     """The setSource that names the source and carries the options the socket takes.
 
     A single live upload says `paced` when it is paced, and `realTime` when it is not: a pipeline API from
-    before eyepop-instance#856 paces a live upload that does not say `realTime`. Never both. `paced` or
+    older than the `paced` member paces a live upload that does not say `realTime`. Never both. `paced` or
     `real_time` False leaves the member out, because the pipeline API refused it before; without `paced`
     an older pipeline API paces the upload anyway.
     """
@@ -980,7 +980,7 @@ def _refuses_paced(e: PipelineCommandException) -> bool:
 
 
 def _takes_video_mode(source: WorkerSource) -> bool:
-    """The pipeline API takes `videoMode` with a single upload only (AWSU-317)."""
+    """The pipeline API takes `videoMode` with a single upload only."""
     return bool(source.uploads) and not source.group
 
 

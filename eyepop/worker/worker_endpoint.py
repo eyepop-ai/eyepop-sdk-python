@@ -75,7 +75,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
     sends it with `setSource`, a worker session (relayed or not) with the
     instance's source; the server refuses what it cannot honour, such as
     `dataset_not_configured`. A group is recorded too, one
-    asset per image: pipeline mode and `load_from_group` need eyepop-worker
+    asset per image: pipeline mode and `load_from_group` need worker
     4.34.22 or later, `upload_group` and `upload_stream_group` on a session
     4.34.25 or later (an older server refuses `dataset` with `invalid_request`).
     That applies to an on-premise instance started with dataset recording on
@@ -208,7 +208,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             *,
             is_live: bool | None = None,
             media_cache_reencode: bool | None = None,
-            media_cache_motion_only: bool | None = None,
+            record_motion_only: bool | None = None,
             motion_pre_roll: float | None = None,
             motion_post_roll: float | None = None,
             dataset: DatasetRecording | dict[str, Any] | None = None,
@@ -222,7 +222,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         `paced=True` has the pipeline play a live upload (`is_live=True`) at the pace of its own timestamps,
         as a recording sent as live has to be, or it plays faster than real time. It needs `is_live=True`.
         Unset, a live file upload is paced: a file is read as fast as the pipeline takes it, not as it
-        was captured. `paced=False` sends it unpaced (AIW-201).
+        was captured. `paced=False` sends it unpaced.
         """
         return await self._submit(WorkerSource(
             uploads=[_file_upload(location)],
@@ -236,7 +236,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
-            media_cache_motion_only=media_cache_motion_only,
+            record_motion_only=record_motion_only,
             motion_pre_roll=motion_pre_roll,
             motion_post_roll=motion_post_roll,
             dataset=to_dataset(dataset),
@@ -260,7 +260,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
-            media_cache_motion_only: bool | None = None,
+            record_motion_only: bool | None = None,
             motion_pre_roll: float | None = None,
             motion_post_roll: float | None = None,
             dataset: DatasetRecording | dict[str, Any] | None = None,
@@ -274,7 +274,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
 
         A live stream upload (`is_live=True`) is taken to be sent as it is captured, such as a camera's
         live MPEG-TS read as it is recorded: the pipeline does not pace it to its own timestamps, so a
-        stall in the sender does not stay on the stream's latency (AIW-201). `paced=True` has the pipeline
+        stall in the sender does not stay on the stream's latency. `paced=True` has the pipeline
         pace it, for a recording sent as fast as it is read; it needs `is_live=True` and goes to the
         pipeline API in pipeline mode and to a worker session's instance in local mode.
 
@@ -295,7 +295,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
-            media_cache_motion_only=media_cache_motion_only,
+            record_motion_only=record_motion_only,
             motion_pre_roll=motion_pre_roll,
             motion_post_roll=motion_post_roll,
             dataset=to_dataset(dataset),
@@ -327,9 +327,9 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         each stream's content type and must match `streams` in length; if omitted,
         no per-stream content type is sent. `params`, `roi`, and
         `media_cache_seconds` apply once to the whole group. `dataset` records the group, one asset per
-        image: a pipeline endpoint needs eyepop-worker 4.34.22 or later, a worker session
+        image: a pipeline endpoint needs worker 4.34.22 or later, a worker session
         of an on-premise instance started with dataset recording on
-        (`eyepop instance init --dataset-recording on`) eyepop-worker 4.34.25 or later
+        (`eyepop instance init --dataset-recording on`) worker 4.34.25 or later
         (an older instance answers 400 `invalid_request`). A cloud worker session
         refuses `dataset` with `dataset_not_configured` (`DatasetRecordingException`):
         record through pipeline mode there.
@@ -374,9 +374,9 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         Image order follows `locations`. Unlike `upload`, there is no `video_mode`
         or `motion_detect` (a group is still images); `params`, `roi`, and
         `media_cache_seconds` apply once to the whole group. `dataset` records the group, one asset per
-        image: a pipeline endpoint needs eyepop-worker 4.34.22 or later, a worker session
+        image: a pipeline endpoint needs worker 4.34.22 or later, a worker session
         of an on-premise instance started with dataset recording on
-        (`eyepop instance init --dataset-recording on`) eyepop-worker 4.34.25 or later
+        (`eyepop instance init --dataset-recording on`) worker 4.34.25 or later
         (an older instance answers 400 `invalid_request`). A cloud worker session
         refuses `dataset` with `dataset_not_configured` (`DatasetRecordingException`):
         record through pipeline mode there.
@@ -410,7 +410,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
-            media_cache_motion_only: bool | None = None,
+            record_motion_only: bool | None = None,
             motion_pre_roll: float | None = None,
             motion_post_roll: float | None = None,
             dataset: DatasetRecording | dict[str, Any] | None = None,
@@ -435,7 +435,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
-            media_cache_motion_only=media_cache_motion_only,
+            record_motion_only=record_motion_only,
             motion_pre_roll=motion_pre_roll,
             motion_post_roll=motion_post_roll,
             dataset=to_dataset(dataset),
@@ -466,7 +466,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         order follows `locations`. The server fetches each URL and reads its own
         content type, so no mime type is supplied. `params`, `roi`, and
         `media_cache_seconds` apply once to the whole group. `dataset` records the group, one asset per
-        image, and needs eyepop-worker 4.34.22 or later.
+        image, and needs worker 4.34.22 or later.
         """
         if not locations:
             raise ValueError("load_from requires at least one url")
@@ -496,7 +496,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             on_ready: Callable[[WorkerJob], None] | None = None,
             *,
             media_cache_reencode: bool | None = None,
-            media_cache_motion_only: bool | None = None,
+            record_motion_only: bool | None = None,
             motion_pre_roll: float | None = None,
             motion_post_roll: float | None = None,
             dataset: DatasetRecording | dict[str, Any] | None = None,
@@ -513,7 +513,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
-            media_cache_motion_only=media_cache_motion_only,
+            record_motion_only=record_motion_only,
             motion_pre_roll=motion_pre_roll,
             motion_post_roll=motion_post_roll,
             dataset=to_dataset(dataset),
@@ -523,7 +523,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         ), on_ready)
 
     #
-    # Recordings by mediaId (eyepop-instance spec 025)
+    # Recordings by mediaId
     #
 
     async def media_range(self, media_id: str) -> tuple[int, int]:

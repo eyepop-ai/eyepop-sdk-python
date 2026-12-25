@@ -1,4 +1,4 @@
-"""Reading a recording from the media cache by its mediaId (eyepop-instance spec 025).
+"""Reading a recording from the media cache by its mediaId.
 
 A source that records to the media cache (`media_cache_seconds`) gets a mediaId: in pipeline mode from
 its `start`, on a session from the `recording` event that opens its result stream. Every read is a

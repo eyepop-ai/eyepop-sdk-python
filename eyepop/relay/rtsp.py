@@ -145,7 +145,7 @@ class RtspRelayStream:
 
     :attr:`real_time` is True: the bytes are the camera's, sent as it records
     them, so ``upload_stream(..., is_live=True)`` leaves the upload unpaced
-    and the pipeline does not pace it again (AIW-201), even with an older
+    and the pipeline does not pace it again, even with an older
     pipeline API that paces every live upload unless told it is real time.
     """
 

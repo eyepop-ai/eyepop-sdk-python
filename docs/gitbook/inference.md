@@ -32,7 +32,7 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
 
 ### Live uploads: paced or as captured
 
-A live upload (`is_live=True`) is not paced by the pipeline unless it says so (AIW-201). A stream you send as
+A live upload (`is_live=True`) is not paced by the pipeline unless it says so. A stream you send as
 it is captured, such as a camera's live MPEG-TS read from a pipe, is real time already; paced again to its
 own timestamps, it would keep the length of any stall in the sender, a network hiccup or a slow first frame,
 on its latency for the rest of the stream (one 0.5 s stall left every later frame 0.5 s late). A recording
@@ -63,13 +63,13 @@ with EyePopSdk.sync_worker(pop=pop) as endpoint:
   (from `rtsp_relay_stream()`), is not paced unless you pass `paced=True`.
 - Pipeline mode sends `"paced": true` with a paced live upload's `setSource`, and `"realTime": true` with any
   other live upload, so an older pipeline API that paces every live upload unless told otherwise does not pace
-  it either (`realTime` needs eyepop-worker 4.31.2 or later). Never both. A pipeline API from before
-  eyepop-instance#856 refuses `paced`; the SDK then sends the upload again without it, as every later paced
+  it either (`realTime` needs worker 4.31.2 or later). Never both. A pipeline API from before
+  the `paced` member existed refuses it; the SDK then sends the upload again without it, as every later paced
   live upload on the endpoint, and logs a warning once: that pipeline API paces it anyway. An older pipeline
   API that refuses `realTime` is handled the same way, and paces the upload. None of the stream is read
   before the pipeline API takes the source, so a retry loses no bytes.
 - A worker session, including local mode against an on-premise instance, sends the query parameter
-  `paced=true` next to `isLive` for a paced live upload, and nothing for any other (eyepop-instance#856).
+  `paced=true` next to `isLive` for a paced live upload, and nothing for any other.
   An instance that predates it paces every live upload, as before.
 
 ### URLs
@@ -200,13 +200,13 @@ an answer `425`, or `503 overloaded` from a pipeline API at capacity, is asked a
 Any other refusal raises `MediaReadException` with the `status` and the answer's `error`, `reason` (the
 code to act on, such as `stream_not_found`, `media_expired` or `clip_too_long`) and `message`. The pipeline
 API prices frame and clip reads in milli compute units, in dry run; a session's reads are part of its
-session minutes. Needs eyepop-instance with spec 025 on the instance or the pipeline API.
+session minutes. Needs an instance or pipeline API that serves recording reads.
 
 A job also keeps the pipeline's `warning` events on `job.warnings`, in both modes, and logs each at
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
 (`media_cache_gop_too_long`), which `media_cache_reencode=True` avoids.
 
-`motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion (eyepop-pipeline#538): with `motion_detect`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. `media_cache_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It needs `motion_detect`, `media_cache_reencode=True` and a source that records (`media_cache_seconds` or `dataset`); the pre-roll and post-roll need `motion_detect`, not `media_cache_motion_only`; a group takes none of them, `media_cache_motion_only=False` included. Each mistake is a `ValueError` before anything is sent. A session sends the members for a url or an asset and warns, with no effect and without checking them, for an upload (its upload routes take none of them, as with `media_cache_reencode`). Needs a worker with eyepop-pipeline#539 and the matching eyepop-instance change; an older server refuses the members as unknown (`invalid_request`).
+`motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion: with motion detection, on the source or in the Pop's `defaults`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. Set them on the source, as `motionPreRoll`/`motionPostRoll` in `motion_detect`, or in the Pop's `defaults`; a roll on the source wins. `record_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It is set per source, needs motion detection, on the source or in the Pop's `defaults`, and a source that records (`media_cache_seconds` or `dataset`), and re-encodes the recording by itself: only `media_cache_reencode=False` is refused with it. The rolls need motion detection, not `record_motion_only`; a group takes none of the three, `record_motion_only=False` included. Each mistake is a `ValueError` before anything is sent, except a missing motion detection, which only the server can tell, since the Pop may turn it on: it answers `invalid_request`. A session sends the members for a url or an asset and warns, with no effect and without checking them, for `record_motion_only` and the source's rolls on an upload; `motionPreRoll` and `motionPostRoll` set in `motion_detect` do go with an upload and apply. Needs a worker release that knows `recordMotionOnly`; an older server refuses it as unknown (`invalid_request`).
 
 ### Recording to a dataset
 
@@ -232,12 +232,12 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
 | `uuid` | The dataset's uuid: hyphenated, 32 hex digits, braced or `urn:uuid:`. |
 | `annotate` | Whether the predictions are attached as an auto-annotation. Unset, it is not sent, and the server attaches them. |
 | `pop_name` | The pop's name in the annotation's label, `pop:<pop_name>`, sent as `popName`: a letter or digit followed by letters, digits, `.`, `_`, `+` and `-`, at most 128 bytes. Unset, the label is a short hash of the pop, so the recordings of one pop share it. |
-| `stream_id` | A stable id you pick for the camera or stream, the same across runs, sent as `streamId`. The recorded chunks carry it as the Dataset API's `source_metadata.stream_id`, so `list_dataset_sources` groups the runs of one camera as one stream; unset, each run is a stream of its own. At most 255 characters (`DATASET_MAX_STREAM_CHARS`, counted as `len` counts them, in code points), no control characters. Needs eyepop-worker 4.34.37 or later. |
+| `stream_id` | A stable id you pick for the camera or stream, the same across runs, sent as `streamId`. The recorded chunks carry it as the Dataset API's `source_metadata.stream_id`, so `list_dataset_sources` groups the runs of one camera as one stream; unset, each run is a stream of its own. At most 255 characters (`DATASET_MAX_STREAM_CHARS`, counted as `len` counts them, in code points), no control characters. Needs worker 4.34.37 or later. |
 | `stream_name` | The stream's display name, sent as `streamName`, only together with a `stream_id`; the same limits. An empty one beside a `stream_id` is dropped. |
 
 - Pipeline mode sends it with the socket's `setSource`. A worker session, relayed or not, sends it with
   the instance's source: in the body of a url or asset source, and as a `dataset` part of an upload's
-  multipart body. An instance takes it from eyepop-instance AIW-229 on.
+  multipart body. An older instance does not take it.
 - The source records for 3600 s unless `media_cache_seconds` says otherwise, and at least 600 s, which
   the uploader needs to let a chunk settle and to retry it: less raises `ValueError` at submission, in
   either mode. Its job gets a `media_id` as any recording source does.
@@ -257,11 +257,10 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
   as any source does, in either mode (a relayed session refuses `media_cache_seconds` for a group, as for every source, since it records nothing to the media cache): its `dataset` goes with the group's own source, not with each image.
   Recording a group gives one asset per image, with `external_id` `<mediaId>/<i>` and the tags
   `group_index:<i>` and `group_size:<n>`; a group of one is a single image. Predictions follow the images: a line carrying a `group_index` goes to that image, N lines for N images go one to each in order, and any other line goes to every image, even when other lines carry a `group_index`; the pipeline emits no `group_index` today, so the count rule decides in practice.
-  Pipeline mode and `load_from_group` on a session need eyepop-worker 4.34.22 or later; `upload_group` and
-  `upload_stream_group` with `dataset` on a session need eyepop-worker 4.34.25 or later, on an on-premise
+  Pipeline mode and `load_from_group` on a session need worker 4.34.22 or later; `upload_group` and
+  `upload_stream_group` with `dataset` on a session need worker 4.34.25 or later, on an on-premise
   instance started with dataset recording on (`eyepop instance init --dataset-recording on`), which uploads with
-  its own key (verified with 4.34.25: a multipart group of 3 images became 3 assets `<mediaId>/0..2` tagged
-  `group_index` / `group_size`). A cloud worker session refuses any source with `dataset`, groups included, with
+  its own key. A cloud worker session refuses any source with `dataset`, groups included, with
   `dataset_not_configured` (`DatasetRecordingException`): "dataset recording on the instance uploads with the
   instance's own API key, and this instance passes its callers' tokens through; record through the pipeline API
   instead". In the cloud, record through pipeline mode, the default, which records with the caller's credential. An older server
@@ -272,7 +271,7 @@ print(status.chunks.done, status.chunks.pending, status.drops, status.assets, st
 - A dataset uuid that is not a uuid, a `pop_name` outside its grammar, a `stream_id` or `stream_name` over 255
   characters or with a control character (Unicode Cc: C0, DEL, C1), or a `stream_name` without a `stream_id`
   raises `pydantic.ValidationError` before anything is sent. `None` or an empty `stream_id` / `stream_name` is
-  unset and not sent; an eyepop-worker before 4.34.37 decodes `dataset` strictly and refuses a source carrying
+  unset and not sent; a worker before 4.34.37 decodes `dataset` strictly and refuses a source carrying
   either with `invalid_request`.
 
 `dataset_status(media_id)` reads how the recording is doing and costs nothing: a pipeline endpoint asks
@@ -286,8 +285,8 @@ timestamp up to which predictions are written, None before any are), `lost_flush
 the server and the uploader wrote last; a running recording's newest chunks are not counted until the
 uploader finds them. A refusal raises `MediaReadException`: `404 dataset_recording_not_found` for a
 `media_id` the token's account has no dataset recording under, `503 dataset_not_configured` where none
-are kept, `503 dataset_unavailable` to retry. Pipeline mode needs eyepop-worker 4.34.16 or later with
-dataset recording configured on the pipeline API; a worker session needs an instance with AIW-229.
+are kept, `503 dataset_unavailable` to retry. Pipeline mode needs worker 4.34.16 or later with
+dataset recording configured on the pipeline API; a worker session needs an instance that takes `dataset`.
 
 ### Target resolution
 

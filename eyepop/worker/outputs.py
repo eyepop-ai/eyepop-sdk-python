@@ -1,4 +1,4 @@
-"""Source outputs: where a source's results go besides the caller (eyepop-instance ADR-0035, spec 027).
+"""Source outputs: where a source's results go besides the caller.
 
 Every source can carry `outputs`, a list naming where its results go for as long as the source lives,
 and `events`, the prediction events the caller itself gets back. The wire spells both in camelCase, as
