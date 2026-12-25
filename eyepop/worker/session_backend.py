@@ -671,9 +671,9 @@ class SessionBackend(WorkerBackend):
             # The caller of the endpoint's method, past accept, _submit and that method.
             warnings.warn('media_cache_reencode is not taken by a session for an upload, and has no effect; '
                           'it applies to a url or an asset', UserWarning, stacklevel=4)
-        if source.uploads and (source.media_cache_motion_only is not None or source.motion_pre_roll is not None
+        if source.uploads and (source.record_motion_only is not None or source.motion_pre_roll is not None
                                or source.motion_post_roll is not None):
-            warnings.warn('media_cache_motion_only, motion_pre_roll and motion_post_roll are '
+            warnings.warn('record_motion_only, motion_pre_roll and motion_post_roll are '
                           'not taken by a session for an upload, and have no effect; they apply to a url or an '
                           'asset', UserWarning, stacklevel=4)
 

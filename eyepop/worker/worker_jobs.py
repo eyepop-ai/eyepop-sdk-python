@@ -92,7 +92,7 @@ class WorkerSource:
     camera: Camera | None = None
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
-    media_cache_motion_only: bool | None = None
+    record_motion_only: bool | None = None
     """Record only around motion (eyepop-pipeline#538): needs motion detection and media_cache_reencode."""
     motion_pre_roll: float | None = None
     motion_post_roll: float | None = None

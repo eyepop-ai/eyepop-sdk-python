@@ -2,7 +2,14 @@ import enum
 import math
 from typing import Annotated, Any, List, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from eyepop.data.types.asset import Area
 from eyepop.worker.camera import Camera
@@ -270,6 +277,7 @@ class TrackingComponent(BaseComponent):
     measurementNoiseCy: float | None = None
     measurementNoiseArea: float | None = None
     measurementNoiseAspectRatio: float | None = None
+    # How the tracker expects an object to move; not a motion detection setting.
     motionModel: MotionModel | None = None
     downweightLowConfidenceDetections: bool | None = None
     classBeta: float | None = None
@@ -352,9 +360,27 @@ _MOTION_GAP_DOC = (
     "pauses inside one motion.")
 _MOTION_GRID_X_DOC = "Grid cells across, 8 to 32 (default 10). A finer grid catches smaller or more distant objects."
 _MOTION_GRID_Y_DOC = "Grid cells down, 8 to 32 (default 10). A finer grid catches smaller or more distant objects."
+_MOTION_PRE_ROLL_DOC = (
+    "Seconds before motion begins from which frames go to inference and, with record_motion_only, into the recording, "
+    "0 to 60 (default 0.5). Needs motion detection.")
+_MOTION_POST_ROLL_DOC = (
+    "Seconds after motion is over (motionGap seconds after the last movement) through which frames still go to "
+    "inference and, with record_motion_only, into the recording, 0 to 60 (default 0). Needs motion detection.")
 
 
-class SourceDefaults(BaseModel):
+class _UnsetRollsOmitted(BaseModel):
+    """Leaves an unset roll out of the dump: a server that does not know the member refuses even a null."""
+
+    @model_serializer(mode='wrap')
+    def _omit_unset_rolls(self, handler: SerializerFunctionWrapHandler):
+        data = handler(self)
+        for name in ('motionPreRoll', 'motionPostRoll'):
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
+
+
+class SourceDefaults(_UnsetRollsOmitted):
     """Source level parameters a Pop sets once for every source it processes.
 
     Scoped to what describes the scene and the capture, where one setting
@@ -377,6 +403,8 @@ class SourceDefaults(BaseModel):
     motionGap: int | None = Field(description=_MOTION_GAP_DOC, default=None)
     motionGridX: int | None = Field(description=_MOTION_GRID_X_DOC, default=None)
     motionGridY: int | None = Field(description=_MOTION_GRID_Y_DOC, default=None)
+    motionPreRoll: float | None = Field(description=_MOTION_PRE_ROLL_DOC, default=None)
+    motionPostRoll: float | None = Field(description=_MOTION_POST_ROLL_DOC, default=None)
     model_config = ConfigDict(extra='forbid')
 
 
@@ -557,7 +585,7 @@ class TargetResolution(BaseModel):
     height: int = Field(ge=64, le=16384, description="Height of the box in pixels")
 
 
-class MotionDetectConfig(BaseModel):
+class MotionDetectConfig(_UnsetRollsOmitted):
     """Run the Pop only while something moves, as the source's motion detection.
 
     See https://docs.eyepop.ai/platform/sources-and-options/options/motion-detection
@@ -568,3 +596,5 @@ class MotionDetectConfig(BaseModel):
     motionGap: int | None = Field(description=_MOTION_GAP_DOC, default=None)
     motionGridX: int | None = Field(description=_MOTION_GRID_X_DOC, default=None)
     motionGridY: int | None = Field(description=_MOTION_GRID_Y_DOC, default=None)
+    motionPreRoll: float | None = Field(description=_MOTION_PRE_ROLL_DOC, default=None)
+    motionPostRoll: float | None = Field(description=_MOTION_POST_ROLL_DOC, default=None)

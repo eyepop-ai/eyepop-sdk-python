@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.12.1] - 2026-12-25
+
+### Changed
+
+- **`media_cache_motion_only` is now `record_motion_only`**, sent as `recordMotionOnly`: it also governs dataset recordings. The old name is removed, not aliased. It turns re-encoding on by itself, so `media_cache_reencode` can be left unset; only `media_cache_reencode=False` with it is refused. **Client impact:** rename the argument. Needs a worker release that knows `recordMotionOnly`; an older server refuses it as unknown.
+
+### Added
+
+- `motionPreRoll` and `motionPostRoll` on the Pop's `SourceDefaults` and on `MotionDetectConfig`, beside the other motion detection parameters, left out when unset. `motion_pre_roll` and `motion_post_roll` on a source win over `motion_detect`, which wins over the Pop's `defaults`. Needs a worker release that knows them at Pop level.
+
 ## [4.12.0] - 2026-12-25
 
 ### Changed
