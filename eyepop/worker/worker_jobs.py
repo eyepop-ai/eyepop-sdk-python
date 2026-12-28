@@ -15,8 +15,8 @@ from eyepop.worker.dataset import DatasetRecording
 from eyepop.worker.media import frame_box, read_frame
 from eyepop.worker.outputs import Output
 from eyepop.worker.worker_types import (
-    ComponentParams,
     DEFAULT_PREDICTION_VERSION,
+    ComponentParams,
     MotionDetectConfig,
     PredictionVersion,
     RecordingQuality,

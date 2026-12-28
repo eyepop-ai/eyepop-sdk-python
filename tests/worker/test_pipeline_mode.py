@@ -26,7 +26,13 @@ from eyepop.worker.dataset import DatasetRecording, DatasetStatus
 from eyepop.worker.pipeline_backend import PipelineBackend
 from eyepop.worker.worker_endpoint import WorkerEndpoint
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _UploadSource
-from eyepop.worker.worker_types import InferenceComponent, MotionDetectConfig, Pop, VideoMode, RecordingQuality
+from eyepop.worker.worker_types import (
+    InferenceComponent,
+    MotionDetectConfig,
+    Pop,
+    RecordingQuality,
+    VideoMode,
+)
 from tests.worker.pipeline_fakes import FakeComputeAPI, FakePipelineAPI, prediction
 
 PERSON = Pop(components=[InferenceComponent(ability="eyepop.person:latest")])

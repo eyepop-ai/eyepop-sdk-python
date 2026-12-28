@@ -1,5 +1,4 @@
 """recording_quality is sent with the instance's name in every body and upload query, only when set."""
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
