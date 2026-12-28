@@ -14,7 +14,7 @@ from eyepop.exceptions import DatasetRecordingException
 from eyepop.worker.dataset import DatasetRecording
 from eyepop.worker.session_backend import _asset_body, _multipart, _url_body
 from eyepop.worker.worker_jobs import WorkerSource, _UploadSource
-from eyepop.worker.worker_types import DEFAULT_PREDICTION_VERSION, Pop
+from eyepop.worker.worker_types import DEFAULT_PREDICTION_VERSION, Pop, RecordingQuality
 from tests.worker.base_endpoint_test import BaseEndpointTest
 from tests.worker.payload_bytes import payload_bytes
 
@@ -99,9 +99,7 @@ class TestEndpointMediaCache(BaseEndpointTest):
             })
 
     @aioresponses()
-    async def test_upload_warns_at_submit_that_reencode_has_no_effect(self, mock: aioresponses):
-        # A session's upload routes take mediaCacheSeconds but not mediaCacheReencode: the call that
-        # asks for it is warned, once, where it is made, and the upload goes on without it.
+    async def test_upload_sends_the_recording_in_its_query(self, mock: aioresponses):
         self._setup_worker(mock)
         async with EyePopSdk.async_worker(
                 eyepop_url=self.test_eyepop_url,
@@ -109,19 +107,15 @@ class TestEndpointMediaCache(BaseEndpointTest):
                 pop_id=self.test_eyepop_pop_id,
         ) as endpoint:
             mock.post(f'{self.test_worker_url}/pipelines/{self.test_pipeline_id}'
-                      f'/source?mode=queue&processing=sync&version={DEFAULT_PREDICTION_VERSION}',
+                      f'/source?mode=queue&processing=sync&mediaCacheReencode=True&recordingQuality=high'
+                      f'&version={DEFAULT_PREDICTION_VERSION}',
                       body=json.dumps({'source_id': self.test_source_id, 'seconds': 0,
                                        'system_timestamp': time.time() * 1000 * 1000 * 1000}))
-            with warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter("always", UserWarning)
-                job = await endpoint.upload(resources.files(tests) / 'test.jpg', media_cache_reencode=True)
-                submitted = [w for w in caught if issubclass(w.category, UserWarning)]
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", UserWarning)
+                job = await endpoint.upload(resources.files(tests) / 'test.jpg', media_cache_reencode=True,
+                                            recording_quality=RecordingQuality.HIGH)
                 self.assertIsNotNone(await job.predict())
-            self.assertEqual([str(w.message) for w in submitted], [
-                'media_cache_reencode is not taken by a session for an upload, and has no effect; '
-                'it applies to a url or an asset'])
-            self.assertEqual(submitted[0].filename, __file__)
-            self.assertEqual(len([w for w in caught if issubclass(w.category, UserWarning)]), 1)
 
     @aioresponses()
     def test_load_from_sends_the_dataset_in_the_source(self, mock: aioresponses):

@@ -15,10 +15,11 @@ from eyepop.worker.dataset import DatasetRecording
 from eyepop.worker.media import frame_box, read_frame
 from eyepop.worker.outputs import Output
 from eyepop.worker.worker_types import (
-    DEFAULT_PREDICTION_VERSION,
     ComponentParams,
+    DEFAULT_PREDICTION_VERSION,
     MotionDetectConfig,
     PredictionVersion,
+    RecordingQuality,
     TargetResolution,
     VideoMode,
 )
@@ -92,6 +93,7 @@ class WorkerSource:
     camera: Camera | None = None
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
+    recording_quality: RecordingQuality | None = None
     record_motion_only: bool | None = None
     """Record only around motion: needs motion detection; the recording is re-encoded."""
     motion_pre_roll: float | None = None

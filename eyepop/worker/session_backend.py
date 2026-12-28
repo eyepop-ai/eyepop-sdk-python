@@ -635,7 +635,7 @@ class SessionBackend(WorkerBackend):
         An upload has no source definition on an instance's routes, so it takes no outputs and no events.
         A relayed pipeline answers in prediction version 4 only, records nothing to the media cache and
         delivers outputs with the cloud's rules (webhooks, the four events the cloud delivers). An upload
-        that asks for media_cache_reencode or a motion member, which a session's upload routes do not take, is
+        that asks for a motion member, which a session's upload routes do not take, is
         warned about, and its motion members are not checked.
         A source's `dataset` is checked as check_dataset checks it; the instance refuses what it cannot honour,
         raised as DatasetRecordingException for a dataset code (`dataset_not_configured` where it keeps no
@@ -667,10 +667,6 @@ class SessionBackend(WorkerBackend):
             if source.media_cache_seconds is not None:
                 raise ValueError('media_cache_seconds is not taken on a relayed pipeline: it records nothing to the '
                                  'media cache')
-        if source.uploads and source.media_cache_reencode is not None:
-            # The caller of the endpoint's method, past accept, _submit and that method.
-            warnings.warn('media_cache_reencode is not taken by a session for an upload, and has no effect; '
-                          'it applies to a url or an asset', UserWarning, stacklevel=4)
         if source.uploads and (source.record_motion_only is not None or source.motion_pre_roll is not None
                                or source.motion_post_roll is not None):
             warnings.warn('record_motion_only, motion_pre_roll and motion_post_roll are '
@@ -729,6 +725,10 @@ class SessionBackend(WorkerBackend):
             query_params.update(source.motion_detect.model_dump(exclude_none=True))
         if source.media_cache_seconds is not None:
             query_params['mediaCacheSeconds'] = source.media_cache_seconds
+        if source.media_cache_reencode is not None:
+            query_params['mediaCacheReencode'] = source.media_cache_reencode
+        if source.recording_quality is not None:
+            query_params['recordingQuality'] = source.recording_quality.value
 
         # A single item with no extra parts can stream its raw body; anything
         # else (extra parts, or a multi-item image group) is sent as multipart.
@@ -873,6 +873,8 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
             body['mediaCacheSeconds'] = source.media_cache_seconds
         if source.media_cache_reencode is not None:
             body['mediaCacheReencode'] = source.media_cache_reencode
+        if source.recording_quality is not None:
+            body['recordingQuality'] = source.recording_quality.value
         body.update(motion_only_members(source))
         if source.dataset is not None:
             body['dataset'] = source.dataset.wire()
@@ -898,6 +900,8 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    if source.recording_quality is not None:
+        body['recordingQuality'] = source.recording_quality.value
     if source.dataset is not None:
         body['dataset'] = source.dataset.wire()
     _add_outputs(body, source)
@@ -924,6 +928,8 @@ def _asset_body(source: WorkerSource) -> dict[str, Any]:
         body['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         body['mediaCacheReencode'] = source.media_cache_reencode
+    if source.recording_quality is not None:
+        body['recordingQuality'] = source.recording_quality.value
     body.update(motion_only_members(source))
     if source.dataset is not None:
         body['dataset'] = source.dataset.wire()

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `recording_quality` (`RecordingQuality.STANDARD`, `HIGH`, `HIGHEST`) on every upload and load method, sent as `recordingQuality`, only when set. Needs worker 4.36.0 or later.
+
+### Changed
+
+- A session's upload now sends `media_cache_reencode` in its query, which instances read since eyepop-instance#726, and no longer warns that it has no effect. **Client impact:** an upload with `media_cache_reencode=True` is now recorded encoded again.
+
 ## [4.12.1] - 2026-12-25
 
 ### Changed

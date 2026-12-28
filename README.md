@@ -266,6 +266,16 @@ A job also keeps the pipeline's `warning` events on `job.warnings`, in both mode
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
 (`media_cache_gop_too_long`), which `media_cache_reencode=True` avoids.
 
+`recording_quality` (`RecordingQuality.STANDARD`, the default, `HIGH` or `HIGHEST`, from
+`eyepop.worker.worker_types`) is how much of the frames a recording that is encoded again keeps: `standard` to
+watch back what happened, `high` for small or faint detail such as data to train on, `highest` for the faintest
+detail such as surface defects. The bitrate is capped by level, at 1080p30 8, 15 and 30 Mbit/s (at most 86,
+162 and 324 GB a day; the cap grows with the frame size and rate). It applies only where the server encodes:
+with `media_cache_reencode`, `record_motion_only`, or a source it cannot record as it came; an H.264 or H.265
+stream recorded as it arrives keeps what the camera sent. It does not change live detection. Needs a worker
+release that knows `recordingQuality` (4.36.0 or later); in pipeline mode an older one refuses it, and on a
+session an older one ignores it.
+
 ### Source outputs: webhooks beside the results
 
 Every upload and load method takes `outputs`, a list of places the source's results go besides your
@@ -427,7 +437,7 @@ that should fail fast on a full pipeline API sets `EYEPOP_PIPELINE_WAIT_TIMEOUT=
 | `motion_detect` | Runs the Pop only while something moves. Sent with `setSource` (`motionDetect`, `motionSensitivity`, `motionThreshold`, `motionGap`, `motionGridX`, `motionGridY`, `motionPreRoll`, `motionPostRoll`; what each does and which way to turn it is in the `MotionDetectConfig` field descriptions and at https://docs.eyepop.ai/platform/sources-and-options/options/motion-detection). `motionSensitivity` defaults to 0.75: lower it, for example to 0.6, to ignore rain or image noise at night. Needs a pipeline API on worker 4.15.0 or later. A group takes none: `ValueError` at submission. |
 | `video_mode` | Sent with a single upload (`upload`, `upload_stream`); unset, a video upload that is not live is buffered. Needs worker 4.15.0 or later. Not sent for any other source; a warning names it once per endpoint. |
 | `record_motion_only`, `motion_pre_roll`, `motion_post_roll` | `motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion: with motion detection, on the source or in the Pop's `defaults`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. Set them on the source, as `motionPreRoll`/`motionPostRoll` in `motion_detect`, or in the Pop's `defaults`; a roll on the source wins. `record_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It is set per source, needs motion detection, on the source or in the Pop's `defaults`, and a source that records (`media_cache_seconds` or `dataset`), and re-encodes the recording by itself: only `media_cache_reencode=False` is refused with it. The rolls need motion detection, not `record_motion_only`; a group takes none of the three, `record_motion_only=False` included. Each mistake is a `ValueError` before anything is sent, except a missing motion detection, which only the server can tell, since the Pop may turn it on: it answers `invalid_request`. A session sends the members for a url or an asset and warns, with no effect and without checking them, for `record_motion_only` and the source's rolls on an upload; `motionPreRoll` and `motionPostRoll` set in `motion_detect` do go with an upload and apply. Needs a worker release that knows `recordMotionOnly`; an older server refuses it as unknown (`invalid_request`). |
-| `media_cache_seconds`, `media_cache_reencode` | Sent with `setSource`; a source that records gets its `media_id` from its `start`. A group takes neither: `ValueError` at submission. |
+| `media_cache_seconds`, `media_cache_reencode`, `recording_quality` | Sent with `setSource`; a source that records gets its `media_id` from its `start`. A group takes neither: `ValueError` at submission. |
 | `dataset` | Sent with `setSource` (`uuid`, `annotate`, `pop_name` as `popName`, and from worker 4.34.37 `stream_id` / `stream_name` as `streamId` / `streamName`, which group a camera's runs as one stream in `list_dataset_sources`): the source is recorded to a Dataset API dataset, for 3600 s without `media_cache_seconds`, which may not be below 600. `dataset_status(media_id)` reads how the recording is doing. A group takes none: `ValueError` at submission. Needs worker 4.34.16 or later. See [Recording to a dataset](docs/gitbook/inference.md#recording-to-a-dataset). |
 | `rtsp_force_non_compliant_url` | Not sent; a warning names it once per endpoint. |
 | `set_pop`, `get_pop` | Supported. A pop the pipeline refuses raises `PopConfigurationException`, and the last pop it took stays. |
