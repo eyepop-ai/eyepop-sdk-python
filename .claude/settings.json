@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if echo \"$TOOL_INPUT\" | grep -q '\\.py'; then ruff check 2>&1 | tail -20; fi"
+            "command": "f=$(jq -r \".tool_input.file_path // empty\"); case \"$f\" in *.py) ;; *) exit 0 ;; esac; ruff=\"$CLAUDE_PROJECT_DIR/.venv/bin/ruff\"; [ -x \"$ruff\" ] || ruff=$(command -v ruff) || exit 0; cd \"$CLAUDE_PROJECT_DIR\" && out=$(\"$ruff\" check \"$f\" 2>&1) || { printf \"%s\\n\" \"$out\" | tail -20 >&2; exit 2; }"
           }
         ]
       }
