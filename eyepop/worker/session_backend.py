@@ -869,6 +869,8 @@ def _url_body(source: WorkerSource) -> dict[str, Any]:
             body['targetResolution'] = source.target_resolution.model_dump()
         if source.camera is not None:
             body['camera'] = source.camera.model_dump(exclude_none=True)
+        if source.capture is not None:
+            body['capture'] = source.capture.model_dump(exclude_none=True)
         if source.media_cache_seconds is not None:
             body['mediaCacheSeconds'] = source.media_cache_seconds
         if source.media_cache_reencode is not None:

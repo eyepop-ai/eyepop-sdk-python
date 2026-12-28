@@ -1,3 +1,15 @@
+## Camera capture mode
+
+A camera on the instance's machine (`v4l2://`) is opened in the mode `capture` names, and records at it:
+
+```python
+job = endpoint.load_from("v4l2:///dev/video0", capture=CameraCapture(width=1920, height=1080, fps="30"), fps="5")
+```
+
+Here the camera captures 1080p at 30 frames a second and inference sees 5 of them. A mode the camera does not offer fails the source with the modes it does. A size alone takes its highest rate, a rate alone the largest size that has it.
+
+From worker 4.36.0, `fps` and `target_resolution` apply to inference only and no longer choose a camera's mode. A camera source with either now records at the camera's own size and rate, which takes more USB bandwidth, CPU and storage; name the smaller mode in `capture` to keep it. Older workers ignore `capture`.
+
 ---
 description: Process files, streams, URLs, video, and image groups
 icon: play
