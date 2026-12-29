@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`load_from` takes `capture=CameraCapture(width=, height=, fps=)`**, the mode a `v4l2://` camera is opened in (worker 4.36.0). **Behavior change in that worker:** `fps` and `target_resolution` on a camera apply to inference only and no longer choose its mode, so a camera source with either captures and records at the camera's own size and rate. Name the smaller mode in `capture` to keep it. Pipeline mode takes no cameras and refuses `capture`.
+- **`load_from` takes `capture=CameraCapture(width=, height=, fps=, exposure=)`**, the mode a `v4l2://` camera is opened in and its exposure (worker 4.36.0). **Behavior change in that worker:** `fps` and `target_resolution` on a camera apply to inference only and no longer choose its mode, so a camera source with either captures and records at the camera's own size and rate. Name the smaller mode in `capture` to keep it. Pipeline mode takes no cameras and refuses `capture`.
 - `recording_quality` (`RecordingQuality.STANDARD`, `HIGH`, `HIGHEST`) on every upload and load method, sent as `recordingQuality`, only when set. Needs worker 4.36.0 or later.
 
 ### Changed

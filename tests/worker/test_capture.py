@@ -21,6 +21,12 @@ def test_a_size_and_rate_are_sent_together():
     assert _url_body(source)["capture"] == {"width": 1920, "height": 1080, "fps": "30"}
 
 
+@pytest.mark.parametrize("exposure", ["auto", "8.3", "33"])
+def test_an_exposure_is_sent_on_its_own(exposure: str):
+    source = WorkerSource(urls=[CAMERA], capture=CameraCapture(exposure=exposure))
+    assert _url_body(source)["capture"] == {"exposure": exposure}
+
+
 def test_a_source_without_capture_sends_none():
     assert "capture" not in _url_body(WorkerSource(urls=[CAMERA]))
 
@@ -32,6 +38,9 @@ def test_a_source_without_capture_sends_none():
     {"fps": "0"},
     {"fps": "fast"},
     {"format": "MJPG"},
+    {"exposure": "0.0"},
+    {"exposure": "8.33"},
+    {"exposure": "8ms"},
 ])
 def test_a_mode_no_camera_could_be_asked_for_is_refused(asked: dict):
     with pytest.raises(ValidationError):
