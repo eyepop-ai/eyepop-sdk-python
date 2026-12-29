@@ -685,6 +685,8 @@ class PipelineBackend(WorkerBackend):
         """
         if self.endpoint.pop is None:
             raise ValueError('pipeline mode has no pop to run: pass pop= to the endpoint or call set_pop() before a job')
+        if source.capture is not None:
+            raise ValueError('capture is for a camera on the instance; pipeline mode takes network sources only')
         if source.group and source.motion_detect is not None:
             raise ValueError('motion_detect is not taken for a group in pipeline mode: a group is still images')
         check_dataset(source.dataset, asset=source.asset_uuid is not None,

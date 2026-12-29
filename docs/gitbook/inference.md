@@ -350,3 +350,15 @@ Set it once for every source with `Pop.defaults` instead — see [Composable Pop
 * [Composable Pops](composable-pops.md) — chain models into a pipeline
 * [Depth and World Coordinates](../../platform/depth-and-world-coordinates/README.md) — depth maps, calibration, and meters
 * [Data Endpoint](data-endpoint.md) — datasets, VLM inference, and evaluation
+
+## Camera capture mode
+
+A camera on the instance's machine (`v4l2://`) is opened in the mode `capture` names, and records at it:
+
+```python
+job = endpoint.load_from("v4l2:///dev/video0", capture=CameraCapture(width=1920, height=1080, fps="30"), fps="5")
+```
+
+Here the camera captures 1080p at 30 frames a second and inference sees 5 of them. A mode the camera does not offer fails the source with the modes it does. A size alone takes its highest rate, a rate alone the largest size that has it. `exposure="8.3"` (milliseconds) or `"auto"` sets the camera's exposure; it never changes the mode, and without it the exposure controls are left alone. A shorter exposure means less blur but needs more light: in manual mode a camera may raise its gain, so the picture gets noisy rather than dark. The camera keeps the setting until `"auto"` or another value.
+
+From worker 4.36.0, `fps` and `target_resolution` apply to inference only and no longer choose a camera's mode. A camera source with either now records at the camera's own size and rate, which takes more USB bandwidth, CPU and storage; name the smaller mode in `capture` to keep it. Older workers ignore `capture`.

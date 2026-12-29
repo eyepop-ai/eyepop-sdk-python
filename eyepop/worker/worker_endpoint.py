@@ -24,6 +24,7 @@ from eyepop.worker.worker_backend import WorkerBackend
 from eyepop.worker.worker_client_session import WorkerClientSession
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _file_upload, _stream_upload
 from eyepop.worker.worker_types import (
+    CameraCapture,
     ComponentParams,
     MotionDetectConfig,
     Pop,
@@ -427,6 +428,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, Any]] | None = None,
             events: Sequence[str] | None = None,
+            capture: CameraCapture | None = None,
     ) -> WorkerJob:
         """Loads a server-fetched URL as a single source.
 
@@ -435,6 +437,8 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
         unless a camera fails to open without it: the compliant construction is
         what a camera advertising an absolute control URL needs, and forcing the
         old one makes such a camera answer 404.
+
+        `capture` is the mode a `v4l2://` camera is opened in.
         """
         return await self._submit(WorkerSource(
             urls=[location],
@@ -442,6 +446,7 @@ class WorkerEndpoint(Endpoint, WorkerClientSession):
             motion_detect=motion_detect,
             roi=roi,
             camera=camera,
+            capture=capture,
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,

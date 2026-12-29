@@ -580,6 +580,34 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+class CameraCapture(BaseModel):
+    """The mode a camera (a `v4l2://` source) is opened in, and what a recording keeps.
+
+    What is set is met exactly, a rate within 0.2%, or the source fails with the
+    modes the camera offers. A size alone takes its highest rate, a rate alone the
+    largest size that has it. `fps` and `target_resolution` of the source apply to
+    inference only. Needs worker 4.36.0; an older one ignores it.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    width: int | None = Field(default=None, ge=64, le=32767, description="Width in pixels, with height")
+    height: int | None = Field(default=None, ge=64, le=32767, description="Height in pixels, with width")
+    fps: str | None = Field(default=None, pattern=r"^[1-9]\d*(/[1-9]\d*)?$",
+                            description='Frames per second as a fraction, such as "30" or "30000/1001"')
+    exposure: str | None = Field(
+        default=None, pattern=r"^(auto|(0|[1-9]\d{0,4})(\.\d)?)$",
+        description='"auto" or milliseconds with at most one decimal, such as "8.3". Unset leaves the '
+                    "camera's exposure controls alone; a shorter exposure blurs less and needs more light")
+
+    @model_validator(mode="after")
+    def _a_size_has_both_sides(self) -> "CameraCapture":
+        if (self.width is None) != (self.height is None):
+            raise ValueError("capture needs width and height together")
+        if self.exposure is not None and self.exposure != "auto" and float(self.exposure) == 0:
+            raise ValueError("capture needs an exposure above 0 ms")
+        return self
+
+
 class TargetResolution(BaseModel):
     """The box a source's video, or images, are scaled down to fit inside.
 

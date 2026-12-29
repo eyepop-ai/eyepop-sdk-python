@@ -16,6 +16,7 @@ from eyepop.worker.media import frame_box, read_frame
 from eyepop.worker.outputs import Output
 from eyepop.worker.worker_types import (
     DEFAULT_PREDICTION_VERSION,
+    CameraCapture,
     ComponentParams,
     MotionDetectConfig,
     PredictionVersion,
@@ -91,6 +92,7 @@ class WorkerSource:
     fps: str | None = None
     target_resolution: TargetResolution | None = None
     camera: Camera | None = None
+    capture: CameraCapture | None = None
     media_cache_seconds: int | None = None
     media_cache_reencode: bool | None = None
     recording_quality: RecordingQuality | None = None

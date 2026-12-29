@@ -10,6 +10,7 @@ from eyepop.worker.media import ClipMode, MediaClip
 from eyepop.worker.outputs import Output
 from eyepop.worker.worker_jobs import WorkerJob
 from eyepop.worker.worker_types import (
+    CameraCapture,
     ComponentParams,
     MotionDetectConfig,
     Pop,
@@ -329,6 +330,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             target_resolution: TargetResolution | None = None,
             outputs: Sequence[Output | dict[str, typing.Any]] | None = None,
             events: Sequence[str] | None = None,
+            capture: CameraCapture | None = None,
     ) -> SyncWorkerJob:
         if on_ready is not None:
             raise TypeError(
@@ -340,6 +342,7 @@ class SyncWorkerEndpoint(SyncEndpoint):
             motion_detect=motion_detect,
             roi=roi,
             camera=camera,
+            capture=capture,
             fps=fps,
             media_cache_seconds=media_cache_seconds,
             media_cache_reencode=media_cache_reencode,
