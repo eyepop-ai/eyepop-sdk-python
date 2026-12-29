@@ -206,6 +206,16 @@ A job also keeps the pipeline's `warning` events on `job.warnings`, in both mode
 `WARNING` on `eyepop`; one says a recorded camera sends keyframes too rarely
 (`media_cache_gop_too_long`), which `media_cache_reencode=True` avoids.
 
+`recording_quality` (`RecordingQuality.STANDARD`, the default, `HIGH` or `HIGHEST`, from
+`eyepop.worker.worker_types`) is how much of the frames a recording that is encoded again keeps: `standard` to
+watch back what happened, `high` for small or faint detail such as data to train on, `highest` for the faintest
+detail such as surface defects. The bitrate is capped by level, at 1080p30 8, 15 and 30 Mbit/s (at most 86,
+162 and 324 GB a day; the cap grows with the frame size and rate). It applies only where the server encodes:
+with `media_cache_reencode`, `record_motion_only`, or a source it cannot record as it came; an H.264 or H.265
+stream recorded as it arrives keeps what the camera sent. It does not change live detection. Needs a worker
+release that knows `recordingQuality` (4.36.0 or later); in pipeline mode an older one refuses it, and on a
+session an older one ignores it.
+
 `motion_pre_roll` and `motion_post_roll` confine inference to the frames around motion: with motion detection, on the source or in the Pop's `defaults`, only frames from `motion_pre_roll` seconds before motion began (0 to 60 s, the server default is 0.5) to `motion_post_roll` seconds after motion is over (the motion gap, `motionGap`, after the last movement; 0 to 60 s, the server default is 0) go to inference, and every frame passes until motion detection first decides. Set them on the source, as `motionPreRoll`/`motionPostRoll` in `motion_detect`, or in the Pop's `defaults`; a roll on the source wins. `record_motion_only=True` records exactly those spans (whole frames, before the roi), and an idle camera writes no segments. It is set per source, needs motion detection, on the source or in the Pop's `defaults`, and a source that records (`media_cache_seconds` or `dataset`), and re-encodes the recording by itself: only `media_cache_reencode=False` is refused with it. The rolls need motion detection, not `record_motion_only`; a group takes none of the three, `record_motion_only=False` included. Each mistake is a `ValueError` before anything is sent, except a missing motion detection, which only the server can tell, since the Pop may turn it on: it answers `invalid_request`. A session sends the members for a url or an asset and warns, with no effect and without checking them, for `record_motion_only` and the source's rolls on an upload; `motionPreRoll` and `motionPostRoll` set in `motion_detect` do go with an upload and apply. Needs a worker release that knows `recordMotionOnly`; an older server refuses it as unknown (`invalid_request`).
 
 ### Recording to a dataset

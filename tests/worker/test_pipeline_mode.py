@@ -26,7 +26,13 @@ from eyepop.worker.dataset import DatasetRecording, DatasetStatus
 from eyepop.worker.pipeline_backend import PipelineBackend
 from eyepop.worker.worker_endpoint import WorkerEndpoint
 from eyepop.worker.worker_jobs import WorkerJob, WorkerSource, _UploadSource
-from eyepop.worker.worker_types import InferenceComponent, MotionDetectConfig, Pop, VideoMode
+from eyepop.worker.worker_types import (
+    InferenceComponent,
+    MotionDetectConfig,
+    Pop,
+    RecordingQuality,
+    VideoMode,
+)
 from tests.worker.pipeline_fakes import FakeComputeAPI, FakePipelineAPI, prediction
 
 PERSON = Pop(components=[InferenceComponent(ability="eyepop.person:latest")])
@@ -330,7 +336,8 @@ async def test_a_recording_is_sent_and_its_job_gets_the_media_id(compute: FakeCo
             # the SDK's own warnings are UserWarning; a dependency's DeprecationWarning is not this test's
             warnings.simplefilter("error", UserWarning)
             recorded = await endpoint.load_from("https://images.example/a.jpg", media_cache_seconds=600,
-                                                media_cache_reencode=True)
+                                                media_cache_reencode=True,
+                                                recording_quality=RecordingQuality.HIGHEST)
             await predictions(recorded)
             plain = await endpoint.load_from("https://images.example/b.jpg")
             await predictions(plain)
@@ -338,6 +345,7 @@ async def test_a_recording_is_sent_and_its_job_gets_the_media_id(compute: FakeCo
     assert sources[0]["mediaCacheSeconds"] == 600
     assert sources[0]["mediaCacheReencode"] is True
     assert "mediaCacheSeconds" not in sources[1] and "mediaCacheReencode" not in sources[1]
+    assert sources[0]["recordingQuality"] == "highest" and "recordingQuality" not in sources[1]
     assert recorded.media_id is not None and recorded.media_id.startswith("v1.")
     assert plain.media_id is None
 

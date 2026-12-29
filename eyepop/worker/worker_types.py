@@ -35,6 +35,13 @@ class VideoMode(enum.StrEnum):
     BUFFER = "buffer"
 
 
+class RecordingQuality(enum.StrEnum):
+    """How much of the frames a recording that is encoded again keeps; the server's default is standard."""
+    STANDARD = "standard"
+    HIGH = "high"
+    HIGHEST = "highest"
+
+
 class PopComponentType(enum.StrEnum):
     BASE = "<invalid>"
     FORWARD = "forward"

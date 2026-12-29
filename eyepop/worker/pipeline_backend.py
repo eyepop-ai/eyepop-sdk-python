@@ -959,6 +959,8 @@ def _set_source_command(id: str, source: WorkerSource, real_time: bool = True, p
         command['mediaCacheSeconds'] = source.media_cache_seconds
     if source.media_cache_reencode is not None:
         command['mediaCacheReencode'] = source.media_cache_reencode
+    if source.recording_quality is not None:
+        command['recordingQuality'] = source.recording_quality.value
     command.update(motion_only_members(source))
     if source.dataset is not None:
         command['dataset'] = source.dataset.wire()
